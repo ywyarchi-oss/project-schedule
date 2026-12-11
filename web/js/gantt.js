@@ -12,14 +12,17 @@ const md = d => short(d).slice(5);
  * @param {object} opt    { ppd 每日寬度, today 日數, done: {key:iso}, leftW }
  */
 export function renderGantt(box, r, opt = {}) {
-  const ppd = opt.ppd || 3, base = r.sign, done = opt.done || {};
+  let ppd = opt.ppd || 3;
+  const base = r.sign, done = opt.done || {};
   const off = d => d - base;
   let last = 0;
   for (const it of r.items) last = Math.max(last, off(it.end));
   for (const p of r.pays) last = Math.max(last, off(p.date));
   last += 20;
-  const tw = Math.ceil(last * ppd) + 220;
   const leftW = opt.leftW || getComputedStyle(document.documentElement).getPropertyValue("--left").trim() || "330px";
+  // 列印：整張圖縮到指定寬度（px），右側留 140 給最後一個標籤
+  if (opt.fitWidth) ppd = Math.max(0.4, (opt.fitWidth - parseFloat(leftW) - 140) / last);
+  const tw = opt.fitWidth ? Math.floor(opt.fitWidth - parseFloat(leftW)) : Math.ceil(last * ppd) + 220;
   box.innerHTML = "";
   const grid = el("div", "grid"); grid.style.width = `calc(${leftW} + ${tw}px)`;
 

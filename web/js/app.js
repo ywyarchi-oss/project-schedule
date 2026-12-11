@@ -62,6 +62,7 @@ function renderWho() {
 /* ---------------- 路由 ---------------- */
 function route(fromData) {
   if (S.fatal) return;
+  if (!(location.hash || "").startsWith("#/print/")) { document.body.classList.remove("printmode"); document.documentElement.classList.remove("printmode"); S.printed = null; }
   renderAlert();
   const h = location.hash || "#/";
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", h === "#/" ? a.dataset.r === "home" : h.startsWith("#/" + a.dataset.r)));
@@ -76,6 +77,8 @@ function route(fromData) {
   if (h.startsWith("#/new")) { if (!fromData) renderNew(); return; }
   if (h.startsWith("#/settings")) return renderSettings();
   if (h.startsWith("#/trash")) return renderTrash();
+  const pm = h.match(/^#\/print\/([^?]+)(?:\?size=(A3|A4))?/);
+  if (pm) return renderPrint(pm[1], pm[2] || "A3", fromData);
   renderHome();
 }
 
@@ -352,6 +355,8 @@ function renderCase(id, fromData) {
       <label class="small muted" for="zoom">甘特圖比例</label>
       <select id="zoom"><option value="5">細（週）</option><option value="3" selected>標準</option><option value="1.6">總覽（全期）</option></select>
       <button id="copy">複製工項表（可貼到 Excel）</button>
+      <select id="pdfSize" aria-label="紙張"><option value="A3">A3 橫式</option><option value="A4">A4 橫式</option></select>
+      <button id="pdf">匯出甘特圖 PDF</button>
       <button id="dl-json">下載設定檔</button>
       <span class="spacer"></span>
       ${isTrashed(c) ? "" : `<button id="close">${(c.status || "active") === "active" ? "結案" : "重新開啟"}</button>`}
@@ -441,6 +446,7 @@ function bindCase(c) {
     a.download = (byId(id).setup.case.name || "案件").replace(/[\\/:*?"<>|]/g, "") + ".json"; a.click();
   };
   const cl = $("#close"); if (cl) cl.onclick = () => { const x = structuredClone(byId(id)); x.status = (x.status || "active") === "active" ? "closed" : "active"; save(x).then(() => renderCase(id)); };
+  $("#pdf").onclick = () => window.open(location.pathname + "#/print/" + id + "?size=" + $("#pdfSize").value, "_blank");
   const del = $("#del"); if (del) del.onclick = () => { del.disabled = true; trashCase(id); };
   const tr = $("#tRestore"); if (tr) tr.onclick = () => { tr.disabled = true; restoreCase(id).then(() => renderCase(id)); };
   const tp = $("#tPurge"); if (tp) tp.onclick = () => { purgeButton(tp, id); };
@@ -585,6 +591,55 @@ function updateCase() {
   // 契約備註
   const s = c.setup, part = (t, a) => a?.length ? `<h2 style="margin-top:8px">${t}</h2><ul>${a.map(x => `<li>${esc(x.clause ? x.clause + "：" : "")}${esc(x.text)}</li>`).join("")}</ul>` : "";
   $("#memo").innerHTML = (part("契約空白、需向甲方確認", s.pending) + part("刪除線（甲方刪除、不適用）", s.struck) + part("與工程會範本不同之處", s.changes)) || `<p class="empty">無</p>`;
+}
+
+/* ---------------- 甘特圖列印（另存 PDF） ---------------- */
+const PAPER = { A3: { w: 420, h: 297 }, A4: { w: 297, h: 210 } }; // 橫式 mm
+function renderPrint(id, size, fromData) {
+  if (fromData && S.printed === id) return; // 資料更新時不重畫、不重複跳列印
+  const c = byId(id);
+  if (!c) { $("#app").innerHTML = `<div class="warn"><b>找不到案件</b><span><a href="#/">回總覽</a></span></div>`; return; }
+  document.body.classList.add("printmode");
+  document.documentElement.classList.add("printmode");
+  $("#alert").innerHTML = "";
+  let st = document.getElementById("pageSize");
+  if (!st) { st = document.createElement("style"); st.id = "pageSize"; document.head.appendChild(st); }
+  st.textContent = `@page { size: ${size} landscape; margin: 10mm; }`;
+  const mm = PAPER[size], widthPx = Math.floor((mm.w - 20) / 25.4 * 96);
+  let r;
+  try { ({ r } = computeCase(c, S.CAL)); }
+  catch (e) { $("#app").innerHTML = `<div class="warn"><b>無法產生甘特圖</b><span>${esc(e.message)}</span></div>`; return; }
+  const s = c.setup, v = c.values || {};
+  $("#app").innerHTML = `
+  <div class="noprint row2" style="margin-bottom:8px"><button class="primary" id="doPrint">列印／另存 PDF</button>
+    <label class="small"><input type="checkbox" id="onePage" ${S.onePage === false ? "" : "checked"}> 縮成一頁</label>
+    <span class="small muted">在列印視窗的「目的地」選「另存為 PDF」。紙張 ${size} 橫式；若頁面被裁切，請把「縮放」設為「預設」或「符合頁面」，並勾選「背景圖形」。</span>
+    <span class="spacer"></span><a href="#/case/${id}">回案件頁</a></div>
+  <div class="printsheet" style="width:${widthPx}px">
+    <div class="printhead"><div><h1>${esc(s.case.name)}　甘特圖</h1>
+      <div class="small">甲方：${esc(s.case.owner || "")}・${esc(s.contract?.title || "")}（${esc(s.contract?.version || "")}）</div></div>
+      <div class="small r">簽約日 ${v.sign ? fmt(dayOf(v.sign)) : "—"}${v.award ? `・決標日 ${fmt(dayOf(v.award))}` : ""}<br>列印日期 ${fmt(today())}</div></div>
+    <div class="legend">
+      <span><i class="sw b"></i>乙方工作</span><span><i class="sw l"></i>乙方持續性／視需要</span><span><i class="sw o"></i>甲方審查／外部機關</span>
+      <span><i class="sw r"></i>時程風險</span><span><i class="dm"></i>里程碑</span><span><i class="dm p"></i>請款節點</span><span>紅線：列印當天</span></div>
+    <div class="gwrap printg" id="pgantt"></div>
+    <div class="small muted" style="margin-top:6px">依契約試算，實際以甲方核定為準。已填實際日期的工項以實際日期顯示。</div>
+  </div>`;
+  // 縮成一頁：超過一頁高度時等比縮小，並把畫布加寬到「縮小後剛好等於紙寬」，避免右邊留白
+  const sheet = $(".printsheet"), availH = Math.floor((mm.h - 20) / 25.4 * 96 * 0.95);
+  const draw = w => { sheet.style.width = w + "px"; renderGantt($("#pgantt"), r, { today: today(), done: c.done || {}, leftW: "250px", fitWidth: w - 2 }); };
+  const fit = () => {
+    sheet.style.zoom = ""; draw(widthPx);
+    const hgt = sheet.scrollHeight;
+    if (!$("#onePage").checked || hgt <= availH) return;
+    const z = availH / hgt;
+    draw(Math.floor(widthPx / z));
+    sheet.style.zoom = String(availH / sheet.scrollHeight);
+  };
+  fit();
+  $("#onePage").onchange = () => { S.onePage = $("#onePage").checked; fit(); };
+  $("#doPrint").onclick = () => window.print();
+  if (S.printed !== id) { S.printed = id; setTimeout(() => window.print(), 600); }
 }
 
 /* ---------------- 設定 ---------------- */

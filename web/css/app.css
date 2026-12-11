@@ -161,3 +161,33 @@ textarea{width:100%;min-height:120px;font-family:var(--font-num);font-size:12px}
 .foldhead .caret{display:inline-block;width:14px;color:var(--muted)}
 .foldhead .small{font-weight:400}
 .foldhead:hover .caret{color:var(--accent)}
+
+/* 甘特圖列印頁 */
+body.printmode .top,body.printmode .alertwrap{display:none}
+body.printmode{background:#fff}
+body.printmode .wrap{max-width:none;padding:16px}
+.printsheet{background:#fff;color:#1c2321}
+.printhead{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:8px;border-bottom:2px solid #1c2321;padding-bottom:6px}
+.printhead h1{font-size:18px}
+.printhead .r{text-align:right}
+.printg{max-height:none;overflow:visible;border-color:#999}
+.printg .grid .left{position:static;padding:3px 8px}
+.printg .grid .row{min-height:30px;break-inside:avoid;page-break-inside:avoid}
+.printg .grid .row.head{position:static}
+.printg .grid .row.phase{min-height:22px}
+.printg .tname{font-size:11.5px}
+.printg .tmeta{font-size:10px}
+.printg .tbasis{display:none}
+.printg .bar,.printg .blabel{top:7px;height:15px;line-height:15px;font-size:10px}
+.printg .bar.o,.printg .bar.light{line-height:13px}
+.printg .ms{top:9px;width:10px;height:10px}
+.printg .tick{top:10px}
+.printg .mlabel{top:6px;font-size:10px}
+@media print{
+  body.printmode .wrap{padding:0}
+  .printsheet,.printsheet *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .printg .grid .row.head{display:flex}
+}
+/* 列印一律用淺色 */
+body.printmode{--bg:#f3f4f1;--surface:#fff;--ink:#1c2321;--muted:#5d6864;--line:#dce0da;--accent:#1f6b66;--accent-soft:#d6e9e6;--owner:#a97c22;--owner-soft:#f4e8cd;--pay:#2e7a3a;--pay-soft:#dcefdf;--risk:#b23a2d;--risk-soft:#f6dcd7;color-scheme:light;color:var(--ink)}
+html.printmode{background:#fff;color-scheme:light}
