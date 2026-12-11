@@ -346,7 +346,8 @@ function renderCase(id, fromData) {
       <div class="basis"><span id="nBasis"></span> · 應交日 <b class="num" id="nPreview">—</b></div>
     </form>
     <div class="tablewrap" id="ntbl" style="margin-top:10px"></div></section>
-  <section class="card"><h2>排程參數</h2><div class="params" id="fees" style="margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)"></div><div class="params" id="params"></div>
+  <section class="card"><button type="button" class="foldhead" id="pToggle" aria-expanded="false" aria-controls="pBody"><span class="caret">▸</span> 排程參數 <span class="small muted" id="pSummary"></span></button>
+    <div id="pBody" hidden style="margin-top:12px"><div class="params" id="fees" style="margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)"></div><div class="params" id="params"></div></div>
     <div class="row2" style="margin-top:12px">
       <label class="small muted" for="zoom">甘特圖比例</label>
       <select id="zoom"><option value="5">細（週）</option><option value="3" selected>標準</option><option value="1.6">總覽（全期）</option></select>
@@ -405,8 +406,28 @@ function renderParams(c) {
   }
 }
 
+function paramsOpen(v) {
+  try { if (v === undefined) return localStorage.getItem("ps-params-open") === "1"; localStorage.setItem("ps-params-open", v ? "1" : "0"); } catch {}
+  return !!v;
+}
+function setParamsFold(open) {
+  const b = $("#pToggle"); if (!b) return;
+  $("#pBody").hidden = !open;
+  b.setAttribute("aria-expanded", open ? "true" : "false");
+  b.querySelector(".caret").textContent = open ? "▾" : "▸";
+}
+function paramSummary(c) {
+  const el = $("#pSummary"); if (!el) return;
+  const v = c.values || {}, f = fees(c.setup, v);
+  const d = k => v[k] ? v[k].replace(/-/g, "/") : "未填";
+  el.textContent = `簽約日 ${d("sign")}・決標日 ${d("award")}・服務費合計 ${money(f.total)} 元（點開可修改金額、日期與天數）`;
+}
+
 function bindCase(c) {
   const id = c.id;
+  setParamsFold(paramsOpen());
+  paramSummary(c);
+  $("#pToggle").onclick = () => { const open = $("#pBody").hidden; paramsOpen(open); setParamsFold(open); };
   $("#cOwner").onchange = e => { const x = structuredClone(byId(id)); x.owner = e.target.value; save(x); };
   $("#zoom").onchange = e => { S.ppd = Number(e.target.value) || 3; updateCase(); };
   $("#copy").onclick = () => {
@@ -450,6 +471,7 @@ function bindCase(c) {
 
 function updateCase() {
   const c = byId(S.caseId); if (!c) return;
+  paramSummary(c);
   const t = today();
   let r, list, cal;
   let base;

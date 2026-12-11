@@ -155,3 +155,9 @@ textarea{width:100%;min-height:120px;font-family:var(--font-num);font-size:12px}
 .al-more{padding:8px 14px;border-top:1px solid var(--line);font-size:13px}
 @media print{.alertwrap{display:none}}
 @media (max-width:640px){.alertwrap{padding:10px 12px 0}}
+
+/* 可收合的標題（排程參數） */
+.foldhead{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;width:100%;text-align:left;background:none;border:0;padding:0;font-size:16px;font-weight:700;color:var(--ink);cursor:pointer}
+.foldhead .caret{display:inline-block;width:14px;color:var(--muted)}
+.foldhead .small{font-weight:400}
+.foldhead:hover .caret{color:var(--accent)}
