@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { Calendar, dayOf, isoOf } from "../web/js/calendar.js";
 import { compute } from "../web/js/engine.js";
+import { validateCase } from "../web/js/validate.js";
+import { payAmounts, overdueRule, overdueAmount } from "../web/js/money.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readJSON = p => JSON.parse(fs.readFileSync(path.join(root, p), "utf8"));
@@ -125,6 +127,39 @@ section("依契約模式（完整辦公日曆）");
   // 入帳：請款後 30 個工作天
   const p1 = r.pays[0]; n = 0; for (let d = p1.date + 1; d <= p1.receiveDate; d++) if (!cal.isRest(d)) n++;
   eq(n, 30, "第 1 期入帳 30 個工作天");
+}
+
+/* ---------- 4. 設定檔檢查 ---------- */
+section("設定檔檢查");
+{
+  const v = validateCase(CASE, CAL);
+  eq(v.errors.length, 0, "大村鄉設定檔沒有錯誤：" + v.errors.join("；"));
+  eq(v.warnings.length, 0, "大村鄉設定檔沒有提醒：" + v.warnings.join("；"));
+  const bad = (mut, want, msg) => { const c = structuredClone(CASE); mut(c); const r = validateCase(c, CAL); ok(r.errors.some(e => e.includes(want)), msg + "（錯誤訊息：" + r.errors.join("；") + "）"); };
+  bad(c => c.format = "x", "format", "格式版本錯誤");
+  bad(c => c.items.find(i => i.id === "approve").at.ref = "nope", "nope", "參照不存在的工項");
+  bad(c => c.items.find(i => i.id === "design").length.n = "$nope", "$nope", "參照不存在的參數");
+  bad(c => c.items.push(structuredClone(c.items[0])), "重複", "工項 id 重複");
+  bad(c => c.params = c.params.filter(p => p.k !== "sign"), "sign", "缺少簽約日");
+  bad(c => { c.items.find(i => i.id === "design").start = { ref: "approve" }; }, "互相參照", "循環參照");
+  bad(c => c.items.find(i => i.id === "design").penalty = "zzz", "zzz", "未定義的罰則");
+  bad(c => c.contract.stages.plan = 20, "100%", "階段比率合計不是 100%");
+  bad(c => c.items.find(i => i.id === "design").length.unit = "day", "unit", "天數單位錯誤");
+  const c2 = structuredClone(CASE); c2.pays[0].pct = 10;
+  ok(validateCase(c2, CAL).warnings.some(w => w.includes("請款比例")), "請款比例合計不是 100% 會提醒");
+}
+
+/* ---------- 5. 金額 ---------- */
+section("金額");
+{
+  const a = payAmounts(CASE);
+  eq(a.join(","), "571557,571557,762076,1558790", "各期請款金額（差額由最後一期吸收）");
+  eq(a.reduce((x, y) => x + y, 0), 3463980, "請款合計＝服務費");
+  const o = overdueRule(CASE);
+  eq(o.perDay, 3464, "每日逾期違約金");
+  eq([o.caps.plan, o.caps.design, o.caps.supervise].join(","), "69280,311758,311758", "各階段上限");
+  eq(overdueAmount(CASE, 8, ["plan", "design"]), 27712, "規劃設計逾期 8 日");
+  eq(overdueAmount(CASE, 200, ["design"]), 311758, "逾期金額不超過上限");
 }
 
 console.log(`\n結果：${pass} 項通過，${fail} 項失敗`);
