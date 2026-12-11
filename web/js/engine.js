@@ -60,7 +60,11 @@ export class MissingDate extends Error {
   constructor(param) { super(`請先填「${param.label || param.k}」`); this.param = param.k; }
 }
 
-export function compute(tpl, values, cal) {
+/**
+ * @param actual { 工項id: "YYYY-MM-DD" } 實際日期：里程碑＝實際發生日（如核定日），工項＝實際完成日。
+ *               有填的工項以實際日期為準，參照它的後續工項跟著重算；原本算出的日期留在 planEnd。
+ */
+export function compute(tpl, values, cal, actual = {}) {
   const P = normalizeParams(tpl.params || [], values);
   const pdef = Object.fromEntries((tpl.params || []).map(d => [d.k, d]));
   const items = tpl.items || [];
@@ -175,6 +179,15 @@ export function compute(tpl, values, cal) {
         break;
       }
       default: throw new Error("未知的工項類型：" + it.kind);
+    }
+    const act = actual && actual[id];
+    if (act && it.kind !== "periodic") {
+      let d = null; try { d = dayOf(act); } catch {}
+      if (d != null) {
+        r.planEnd = r.end; r.actual = true;
+        if (it.kind === "milestone") { r.start = r.end = r.date = d; }
+        else { r.end = d; if (r.start > d) r.start = d; }
+      }
     }
     busy.delete(id);
     res[id] = r;

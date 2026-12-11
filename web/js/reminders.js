@@ -10,9 +10,17 @@ export function calendarFor(setup, calData) {
   return new Calendar(calData, { mode: setup.calendar?.mode || "full" });
 }
 
-export function computeCase(doc, calData) {
+/** 已填的實際日期（done 裡屬於工項 id 的部分） */
+export function actualDates(doc) {
+  const ids = new Set((doc.setup.items || []).map(i => i.id));
+  return Object.fromEntries(Object.entries(doc.done || {}).filter(([k, v]) => ids.has(k) && v));
+}
+
+/** 依實際日期重算（r），並另算一份完全不含實際日期的原訂進度（base） */
+export function computeCase(doc, calData, withBase = false) {
   const cal = calendarFor(doc.setup, calData);
-  return { cal, r: compute(doc.setup, doc.values || {}, cal) };
+  const r = compute(doc.setup, doc.values || {}, cal, actualDates(doc));
+  return withBase ? { cal, r, base: compute(doc.setup, doc.values || {}, cal) } : { cal, r };
 }
 
 /** 修正通知的應交日：通知送達次日起算 N 日（或工作天），末日遇休息日順延 */
@@ -32,7 +40,7 @@ export function deadlines(doc, calData) {
   const out = [];
   const push = (o) => out.push(Object.assign({ done: done[o.key] || null }, o));
   for (const it of r.items) {
-    if (it.remind && it.kind === "task") push({ key: it.id, label: it.name, due: it.end, kind: "item", penalty: it.penalty, stages: it.stage, basis: it.basis });
+    if (it.remind && it.kind === "task") push({ key: it.id, label: it.name, due: it.planEnd ?? it.end, kind: "item", penalty: it.penalty, stages: it.stage, basis: it.basis });
     if (it.remind && it.kind === "periodic") it.ticks.forEach(t => push({ key: it.id + "@" + isoOf(t).slice(0, 7), label: it.name.replace(/（每月.*）/, "") + "（" + isoOf(t).slice(0, 7).replace("-", "/") + "）", due: t, kind: "periodic", penalty: it.penalty, stages: it.stage, basis: it.basis }));
     if (it.remindFix && it.kind === "cycle") it.segs.filter(s => s.who === "乙方").forEach((s, i) => push({ key: it.id + "#fix" + (i + 1), label: `${it.name}：第 ${i + 1} 次修正（預估）`, due: s.end, kind: "item", penalty: it.penalty, stages: it.stage, basis: it.basis, estimate: true }));
   }

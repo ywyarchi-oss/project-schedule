@@ -321,7 +321,7 @@ function renderCase(id, fromData) {
   const c = byId(id);
   if (!c) { $("#app").innerHTML = `<div class="warn"><b>找不到案件</b><span>可能已被永久刪除。<a href="#/">回總覽</a>・<a href="#/trash">看垃圾桶</a></span></div>`; return; }
   if (fromData && S.caseId === id && S.caseStatus === c.status) return updateCase();
-  S.caseId = id; S.caseStatus = c.status; S.showAll = false; S.showDone = false;
+  S.caseId = id; S.caseStatus = c.status; S.showAll = false; S.showDone = false; S.progAll = false;
   const s = c.setup;
   $("#app").innerHTML = `
   <div class="row2"><div><h1>${esc(s.case.name)}</h1>
@@ -333,6 +333,7 @@ function renderCase(id, fromData) {
   ${isTrashed(c) ? `<div class="warn note"><b>在垃圾桶</b><span>這個案件在垃圾桶裡，不會出現在總覽與提醒；${Math.max(0, daysLeft(c, today()))} 天後自動永久刪除。 <button class="mini primary" id="tRestore">還原</button> <button class="mini danger" id="tPurge">永久刪除</button></span></div>` : ""}
   <section class="keys" id="keys"></section>
   <section class="warns" id="warns"></section>
+  <section class="card"><h2>實際進度</h2><p class="small muted">各階段核定、完成後填上實際日期，後面的工項會從實際日期重新推算；「原訂」是完全沒填實際日期時的進度。</p><div class="tablewrap" id="prog"></div></section>
   <section class="card"><h2>期限與完成紀錄</h2><p class="small muted">完成後填上實際完成日，就不會再出現在提醒裡。預設只列已逾期與 60 天內的項目。（實際日期帶動後續工項順延，下一步會加入。）</p><div class="tablewrap" id="dl"></div></section>
   <section class="card"><h2>修正通知追蹤</h2>
     <p class="small muted">收到甲方要求修改的通知時記在這裡，系統依契約算出應交日（通知送達次日起算，末日遇休息日順延）。</p>
@@ -451,10 +452,11 @@ function updateCase() {
   const c = byId(S.caseId); if (!c) return;
   const t = today();
   let r, list, cal;
-  try { ({ list, r, cal } = deadlines(c, S.CAL)); }
+  let base;
+  try { ({ list, r, cal } = deadlines(c, S.CAL)); base = computeCase(c, S.CAL, true).base; }
   catch (e) {
     const miss = e instanceof MissingDate;
-    $("#keys").innerHTML = ""; $("#dl").innerHTML = ""; $("#gantt").innerHTML = ""; $("#pay").innerHTML = "";
+    $("#keys").innerHTML = ""; $("#dl").innerHTML = ""; $("#prog").innerHTML = ""; $("#gantt").innerHTML = ""; $("#pay").innerHTML = "";
     $("#warns").innerHTML = `<div class="warn"><b>${miss ? "缺少日期" : "計算錯誤"}</b><span>${esc(e.message)}${miss ? "：請在下方「排程參數」填入，期限才算得出來。" : ""}</span></div>`;
     return;
   }
@@ -480,6 +482,29 @@ function updateCase() {
   const od = overdueRule(c.setup, c.values);
   if (od) w.push(`<div class="warn info"><b>違約金</b><span>逾期每日 <b class="num">${money(od.perDay)}</b> 元；上限 ${Object.entries(od.caps).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、")} 元。</span></div>`);
   $("#warns").innerHTML = w.join("");
+
+  // 實際進度
+  {
+    const show = it => it.kind !== "periodic" && (S.progAll || it.kind === "milestone" || it.kind === "cycle" || it.remind);
+    const at = it => it.kind === "milestone" ? it.date : it.end;
+    let ph = null, rows = "", hidden = 0;
+    for (const it of r.items) {
+      if (it.kind === "periodic") continue;
+      if (!show(it)) { hidden++; continue; }
+      if (it.phase !== ph) { ph = it.phase; rows += `<tr><td colspan="5" style="background:var(--bg);font-weight:700">${esc(ph)}</td></tr>`; }
+      const b = base.byId[it.id], cur = at(it), plan = at(b), diff = cur - plan;
+      const act = (c.done || {})[it.id] || "";
+      rows += `<tr><td data-l="項目">${it.kind === "milestone" ? "<b>" + esc(it.name) + "</b>" : esc(it.name)}${it.who ? ` <span class="tag${it.who === "乙方" ? "" : " o"}">${it.who}</span>` : ""}</td>
+        <td data-l="原訂" class="num nowrap">${fmt(plan)}</td>
+        <td data-l="目前預估" class="num nowrap">${act ? '<span class="left-done">已發生</span>' : fmt(cur)}</td>
+        <td data-l="${it.kind === "milestone" ? "實際日期" : "實際完成日"}" class="nowrap"><input type="date" class="actDate" data-key="${esc(it.id)}" value="${esc(act)}"></td>
+        <td data-l="差異" class="nowrap num">${diff === 0 ? '<span class="muted">—</span>' : diff > 0 ? `<span class="left-late">晚 ${diff} 天</span>` : `<span class="left-done">早 ${-diff} 天</span>`}</td></tr>`;
+    }
+    $("#prog").innerHTML = `<table class="stack"><thead><tr><th>項目</th><th>原訂</th><th>目前預估</th><th>實際日期</th><th>差異</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="row2" style="margin-top:8px"><button class="mini" id="progAll">${S.progAll ? "只顯示里程碑與繳交項目" : `顯示全部工項（另 ${hidden} 項）`}</button></div>`;
+    $("#progAll").onclick = () => { S.progAll = !S.progAll; updateCase(); };
+    $("#prog").querySelectorAll(".actDate").forEach(i => i.onchange = () => markDone(c.id, i.dataset.key, i.value));
+  }
 
   // 期限表
   let h = `<table class="stack"><thead><tr><th>項目</th><th>應交日</th><th>狀態</th><th class="r">違約金試算</th><th>實際完成日</th></tr></thead><tbody>`;

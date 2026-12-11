@@ -9,7 +9,7 @@ import { compute, requiredDates, paramsWithStd } from "../web/js/engine.js";
 import { validateCase } from "../web/js/validate.js";
 import { toTrash, restore, daysLeft, expired, isTrashed } from "../web/js/trash.js";
 import { fees, payAmounts, overdueRule, overdueAmount, stageAmounts } from "../web/js/money.js";
-import { deadlines, upcoming, nextDeadline, noticeDue, submitAlerts } from "../web/js/reminders.js";
+import { deadlines, upcoming, nextDeadline, noticeDue, submitAlerts, computeCase } from "../web/js/reminders.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readJSON = p => JSON.parse(fs.readFileSync(path.join(root, p), "utf8"));
@@ -291,6 +291,33 @@ section("舊設定檔補上決標日欄");
   eq(paramsWithStd(CASE).filter(p => p.k === "award").length, 1, "已有決標日的不重複");
   const r = compute(old, { sign: "2026-11-02", award: "2026-10-20" }, new Calendar(CAL, { mode: "full" }));
   eq(isoOf(r.byId.design.end), "2026-12-02", "決標日只做紀錄，不影響大村鄉計算");
+}
+
+/* ---------- 13. 實際日期帶動後續 ---------- */
+section("實際日期帶動後續重算");
+{
+  const doc = { setup: CASE, values: { sign: "2026-11-02" }, done: {}, notices: [] };
+  const { r: r0 } = computeCase(doc, CAL);
+  eq(isoOf(r0.byId.approve.date), "2027-01-18", "未填：預算書圖核定 1/18");
+  doc.done = { approve: "2027-02-01" };
+  const { r, base } = computeCase(doc, CAL, true);
+  eq(isoOf(r.byId.approve.date), "2027-02-01", "核定實際 2/01");
+  eq(isoOf(r.byId.permit.start), "2027-02-02", "後續送審從核定次日起算");
+  eq(r.byId.permit.end - r0.byId.permit.end, 14, "證照取得跟著晚 14 天");
+  eq(isoOf(base.byId.approve.date), "2027-01-18", "原訂進度保留 1/18");
+  eq(r.pays[0].date, dayOf("2027-02-01"), "第 1 期請款日改為實際核定日");
+  // 計畫書提早交 → 甲方審查提早；但應交期限不變
+  const d2 = { setup: CASE, values: { sign: "2026-11-02" }, done: { plan_submit: "2026-11-10" }, notices: [] };
+  const { r: r2 } = computeCase(d2, CAL);
+  eq(isoOf(r2.byId.plan_review.start), "2026-11-11", "計畫書 11/10 提早交 → 審查 11/11 開始");
+  eq(isoOf(deadlines(d2, CAL).list.find(x => x.key === "plan_submit").due), "2026-11-16", "契約應交期限仍是 11/16");
+  // 晚交：逾期判斷照原期限
+  const d3 = { setup: CASE, values: { sign: "2026-11-02" }, done: { design: "2026-12-08" }, notices: [] };
+  eq(isoOf(deadlines(d3, CAL).list.find(x => x.key === "design").due), "2026-12-02", "規劃設計晚交，期限仍是 12/02");
+  eq(isoOf(computeCase(d3, CAL).r.byId.design_review.start), "2026-12-09", "甲方審查從實際提送次日起算");
+  // 月報、修正段的完成紀錄不當成工項實際日期
+  const d4 = { setup: CASE, values: { sign: "2026-11-02" }, done: { "monthly_report@2026-11": "2026-11-05", "design_review#fix1": "2026-12-20" }, notices: [] };
+  eq(computeCase(d4, CAL).r.byId.approve.date, r0.byId.approve.date, "月報、修正段紀錄不影響工項日期");
 }
 
 console.log(`\n結果：${pass} 項通過，${fail} 項失敗`);
