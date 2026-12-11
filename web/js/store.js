@@ -31,6 +31,9 @@ class LocalStore {
   async deleteCase(id) { this._write(this._read().filter(x => x.id !== id)); }
   subscribeTeam(cb) { this.tsubs.push(cb); try { cb(JSON.parse(localStorage.getItem(this.TEAM) || "[]")); } catch { cb([]); } }
   async saveTeam(list) { localStorage.setItem(this.TEAM, JSON.stringify(list)); this.tsubs.forEach(f => f(list)); }
+  _settings() { try { return JSON.parse(localStorage.getItem("ps-settings-v1") || "{}"); } catch { return {}; } }
+  subscribeSettings(cb) { this.ssubs = (this.ssubs || []).concat(cb); cb(this._settings()); }
+  async saveSettings(patch) { const v = Object.assign(this._settings(), patch); localStorage.setItem("ps-settings-v1", JSON.stringify(v)); (this.ssubs || []).forEach(f => f(v)); }
 }
 
 /* ---------- 雲端（Firebase） ---------- */
@@ -83,4 +86,8 @@ class CloudStore {
     this.ready.then(() => this.F.onSnapshot(this.F.doc(this.db, "settings", "team"), s => cb((s.exists() && s.data().members) || [])));
   }
   async saveTeam(list) { await this.ready; await this.F.setDoc(this.F.doc(this.db, "settings", "team"), { members: list }); }
+  subscribeSettings(cb) {
+    this.ready.then(() => this.F.onSnapshot(this.F.doc(this.db, "settings", "general"), s => cb((s.exists() && s.data()) || {})));
+  }
+  async saveSettings(patch) { await this.ready; await this.F.setDoc(this.F.doc(this.db, "settings", "general"), patch, { merge: true }); }
 }

@@ -70,6 +70,21 @@ export function nextDeadline(doc, calData, today) {
   return open.find(d => d.due < today) || open.find(d => d.due >= today) || null;
 }
 
+/**
+ * 頁面上方的繳交提醒：所有進行中案件裡，到期日前 days 天起（含當天）及已逾期、尚未完成的繳交項目。
+ * 請款節點不算（不是要繳交的東西）。回傳依到期日排序：[{ c 案件, d 期限 }]
+ */
+export function submitAlerts(cases, calData, today, days = 2) {
+  const out = [];
+  for (const c of cases) {
+    if ((c.status || "active") !== "active") continue;
+    let list;
+    try { list = upcoming(c, calData, today, days); } catch { continue; }
+    for (const d of list) if (d.kind !== "pay") out.push({ c, d });
+  }
+  return out.sort((a, b) => a.d.due - b.d.due);
+}
+
 export function todayDay(now = new Date()) {
   return Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
 }

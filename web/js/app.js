@@ -3,14 +3,14 @@ import { fmt, isoOf, dayOf } from "./calendar.js";
 import { toRows } from "./engine.js";
 import { validateCase } from "./validate.js";
 import { payAmounts, overdueRule, stageAmounts, money } from "./money.js";
-import { computeCase, deadlines, upcoming, nextDeadline, penaltyFor, noticeDue, todayDay } from "./reminders.js";
+import { computeCase, deadlines, upcoming, nextDeadline, penaltyFor, noticeDue, todayDay, submitAlerts } from "./reminders.js";
 import { renderGantt } from "./gantt.js";
 import { createStore } from "./store.js";
 import { ALLOWED_EMAIL } from "./firebase-config.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const S = { store: null, user: null, cases: [], team: [], CAL: null, ppd: 3, loaded: false, caseId: null, draft: null };
+const S = { remindDays: 2, alertOpen: true, store: null, user: null, cases: [], team: [], CAL: null, ppd: 3, loaded: false, caseId: null, draft: null };
 const STAGE = { study: "可行性研究", plan: "規劃", design: "設計", supervise: "監造", other: "其他" };
 const TAG = { "契約": "c", "假設": "a", "待確認": "q" };
 const today = () => todayDay();
@@ -40,6 +40,7 @@ async function boot() {
       S.subscribed = true;
       S.store.subscribe(list => { S.cases = list; S.loaded = true; route(true); }, e => showError(e));
       S.store.subscribeTeam(t => { S.team = t; if (location.hash.startsWith("#/settings")) route(); });
+      S.store.subscribeSettings(v => { S.remindDays = Number.isFinite(v.remindDays) ? v.remindDays : 2; renderAlert(); if (location.hash.startsWith("#/settings")) route(); });
     }
     route();
   });
@@ -60,6 +61,7 @@ function renderWho() {
 /* ---------------- 路由 ---------------- */
 function route(fromData) {
   if (S.fatal) return;
+  renderAlert();
   const h = location.hash || "#/";
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", h === "#/" ? a.dataset.r === "home" : h.startsWith("#/" + a.dataset.r)));
   if (!S.user) return renderLogin();
@@ -73,6 +75,33 @@ function route(fromData) {
   if (h.startsWith("#/new")) { if (!fromData) renderNew(); return; }
   if (h.startsWith("#/settings")) return renderSettings();
   renderHome();
+}
+
+/* ---------------- 繳交提醒列（每頁上方） ---------------- */
+function renderAlert() {
+  const box = $("#alert");
+  if (!S.user || !S.loaded || !S.CAL) { box.innerHTML = ""; document.title = "工程時程管理系統"; return; }
+  const t = today(), days = S.remindDays;
+  const list = submitAlerts(S.cases, S.CAL, t, days);
+  document.title = (list.length ? `(${list.length}) ` : "") + "工程時程管理系統";
+  if (!list.length) { box.innerHTML = ""; return; }
+  const late = list.filter(x => x.d.due < t).length;
+  const when = l => l < 0 ? `逾期 ${-l} 天` : l === 0 ? "今天到期" : l === 1 ? "明天到期" : l === 2 ? "後天到期" : `${l} 天後到期`;
+  const MAX = 6;
+  let h = `<div class="alertbar" role="alert"><div class="ah"><span>繳交提醒：${list.length} 項${late ? `（${late} 項已逾期）` : ""}</span><span class="small" style="font-weight:400">到期前 ${days} 天起顯示</span><span class="spacer"></span><button class="mini" id="alToggle">${S.alertOpen ? "收起" : "展開"}</button></div>`;
+  if (S.alertOpen) {
+    for (const { c, d } of list.slice(0, MAX)) {
+      const cls = d.left < 0 ? "late" : d.left === 0 ? "today" : "soon";
+      h += `<div class="al-row ${cls}"><span class="al-when">${when(d.left)}</span>
+        <span class="al-what"><a href="#/case/${c.id}">${esc(c.setup.case.name)}</a>：${esc(d.label)}　<span class="num">${fmt(d.due)}</span>${c.owner ? `　<span class="muted small">負責 ${esc(c.owner)}</span>` : ""}
+        ${d.penaltyNow ? `　<span class="left-late num">違約金試算 ${money(d.penaltyNow.amount)} 元</span>` : ""}</span>
+        <button class="mini" data-aldone="${c.id}|${esc(d.key)}">已交件</button></div>`;
+    }
+    if (list.length > MAX) h += `<div class="al-more">還有 ${list.length - MAX} 項，請看 <a href="#/">總覽</a>。</div>`;
+  }
+  box.innerHTML = h + "</div>";
+  $("#alToggle").onclick = () => { S.alertOpen = !S.alertOpen; renderAlert(); };
+  box.querySelectorAll("[data-aldone]").forEach(b => b.onclick = () => { const [id, key] = b.dataset.aldone.split("|"); b.disabled = true; markDone(id, key, todayIso()); });
 }
 
 function renderLogin() {
@@ -437,6 +466,9 @@ function renderSettings() {
     <p class="small muted">大家共用同一個帳號登入，系統分不出是誰操作，所以用這份名單指定每案的負責同仁。</p>
     <div class="row2"><input id="tName" placeholder="姓名" maxlength="20"><button class="primary" id="tAdd">新增</button></div>
     <ul id="tList">${S.team.map((t, i) => `<li>${esc(t)} <button class="mini danger" data-tdel="${i}">移除</button></li>`).join("") || '<li class="muted">尚無成員</li>'}</ul></section>
+  <section class="card"><h2>繳交提醒</h2>
+    <p class="small muted">要繳交的項目（送件期限、修正、月報、修正通知）從到期前幾天開始，在每一頁上方顯示提醒；已逾期的會一直顯示到標記完成。全團隊共用這個設定。</p>
+    <div class="row2"><label>到期前 <input type="number" id="rDays" min="0" max="30" step="1" value="${S.remindDays}" style="width:70px"> 天開始提醒</label><button class="primary" id="rSave">儲存</button></div></section>
   <section class="card"><h2>資料儲存</h2>
     ${local ? `<p>目前是<b>單機試用</b>：資料只存在這台電腦的瀏覽器。要讓團隊共用，請照 Claude 提供的步驟建立 Firebase，再把設定交給 Claude 更新系統。</p>
       <p><button id="exp">匯出全部資料（備份）</button> <label class="small">匯入備份 <input type="file" id="imp" accept=".json"></label></p>`
@@ -444,6 +476,7 @@ function renderSettings() {
   </section>
   <section class="card"><h2>政府辦公日曆</h2><p>已匯入：${Object.keys(S.CAL.years).map(y => `${y} 年（民國 ${S.CAL.years[y].roc} 年，放假 ${S.CAL.years[y].totalDaysOff} 天）`).join("、")}。</p>
     <p class="small muted">人事總處每年約 5～6 月公告下一年度，公告後請 Claude 更新。</p></section>`;
+  $("#rSave").onclick = () => { const n = Math.round(Number($("#rDays").value)); if (!(n >= 0 && n <= 30)) return toast("請填 0～30"); S.store.saveSettings({ remindDays: n }).then(() => toast("已儲存")); };
   $("#tAdd").onclick = () => { const v = $("#tName").value.trim(); if (!v || S.team.includes(v)) return; S.store.saveTeam(S.team.concat(v)); };
   $("#app").querySelectorAll("[data-tdel]").forEach(b => b.onclick = () => S.store.saveTeam(S.team.filter((_, i) => i !== +b.dataset.tdel)));
   $("#exp").onclick = () => {

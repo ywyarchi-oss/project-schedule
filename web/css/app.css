@@ -137,3 +137,21 @@ textarea{width:100%;min-height:120px;font-family:var(--font-num);font-size:12px}
   table.stack tr.late{background:var(--risk-soft)}
   table.stack td.r{justify-content:flex-start}
 }
+
+/* 繳交提醒列（每一頁上方） */
+.alertwrap{max-width:1400px;margin:0 auto;padding:14px 20px 0}
+.alertwrap:empty{display:none}
+.alertbar{border:2px solid var(--risk);border-radius:8px;background:var(--surface);overflow:hidden}
+.alertbar .ah{display:flex;gap:10px;align-items:center;padding:8px 14px;background:var(--risk);color:#fff;font-weight:700}
+.alertbar .ah .spacer{flex:1}
+.alertbar .ah button{background:transparent;color:#fff;border-color:rgba(255,255,255,.6)}
+.al-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-top:1px solid var(--line)}
+.al-row:first-of-type{border-top:0}
+.al-when{font-weight:700;min-width:84px;white-space:nowrap}
+.al-row.late .al-when,.al-row.today .al-when{color:var(--risk)}
+.al-row.soon .al-when{color:var(--owner)}
+.al-row.late{background:var(--risk-soft)}
+.al-what{flex:1;min-width:220px}
+.al-more{padding:8px 14px;border-top:1px solid var(--line);font-size:13px}
+@media print{.alertwrap{display:none}}
+@media (max-width:640px){.alertwrap{padding:10px 12px 0}}

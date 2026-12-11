@@ -8,7 +8,7 @@ import { Calendar, dayOf, isoOf } from "../web/js/calendar.js";
 import { compute } from "../web/js/engine.js";
 import { validateCase } from "../web/js/validate.js";
 import { payAmounts, overdueRule, overdueAmount } from "../web/js/money.js";
-import { deadlines, upcoming, nextDeadline, noticeDue } from "../web/js/reminders.js";
+import { deadlines, upcoming, nextDeadline, noticeDue, submitAlerts } from "../web/js/reminders.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readJSON = p => JSON.parse(fs.readFileSync(path.join(root, p), "utf8"));
@@ -190,6 +190,25 @@ section("到期提醒");
   doc3.notices[0].submittedOn = "2026-12-10";
   ok(!upcoming(doc3, CAL, dayOf("2026-12-13")).some(d => d.key === "notice:n1"), "已交件的通知不提醒");
   ok(deadlines(doc, CAL).list.some(d => d.kind === "pay"), "請款節點列入期限清單");
+}
+
+/* ---------- 7. 頁面繳交提醒（到期前 2 天起） ---------- */
+section("頁面繳交提醒");
+{
+  const base = { id: "a", setup: CASE, values: {}, notices: [], status: "active",
+    done: { "monthly_report@2026-11": "x", plan_submit: "x", design: "x", "monthly_report@2026-12": "x" } };
+  // 第 1 次修正（預估）12/29：12/26 不提醒、12/27 起提醒、當天與逾期都提醒
+  const keys = d => submitAlerts([base], CAL, dayOf(d), 2).map(x => x.d.key);
+  ok(!keys("2026-12-26").includes("design_review#fix1"), "到期前 3 天不提醒");
+  ok(keys("2026-12-27").includes("design_review#fix1"), "到期前 2 天開始提醒");
+  ok(keys("2026-12-29").includes("design_review#fix1"), "到期當天提醒");
+  ok(keys("2027-01-02").includes("design_review#fix1"), "逾期仍提醒");
+  ok(!keys("2027-01-17").some(k => k.startsWith("pay:")), "請款不列入繳交提醒");
+  const doneC = structuredClone(base); doneC.done["design_review#fix1"] = "2026-12-28";
+  ok(!submitAlerts([doneC], CAL, dayOf("2026-12-29"), 2).some(x => x.d.key === "design_review#fix1"), "已完成不提醒");
+  const closed = structuredClone(base); closed.status = "closed";
+  eq(submitAlerts([closed], CAL, dayOf("2026-12-29"), 2).length, 0, "已結案不提醒");
+  ok(keys("2026-12-27").length < keys("2026-12-27").length + 1 && submitAlerts([base], CAL, dayOf("2026-12-27"), 5).length >= keys("2026-12-27").length, "提前天數可調整");
 }
 
 console.log(`\n結果：${pass} 項通過，${fail} 項失敗`);
