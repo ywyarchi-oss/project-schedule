@@ -354,7 +354,7 @@ function bindCase(c) {
   $("#del").onclick = e => {
     const b = e.target;
     if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "確定刪除？再按一次"; setTimeout(() => { if (b.isConnected) { b.dataset.armed = ""; b.textContent = "刪除案件"; } }, 4000); return; }
-    S.store.deleteCase(id).then(() => { toast("已刪除"); location.hash = "#/"; });
+    S.store.deleteCase(id).then(() => { toast("已刪除"); location.hash = "#/"; }, e => { b.dataset.armed = ""; b.textContent = "刪除案件"; toast("刪除失敗：" + (e.code || e.message) + "。請確認是用共用帳號登入。"); });
   };
   // 修正通知
   const sel = $("#nType"), nDate = $("#nDate"), nDays = $("#nDays");
