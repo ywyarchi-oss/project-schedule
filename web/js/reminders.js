@@ -1,0 +1,75 @@
+// 到期提醒：把一個案件算成「應交期限」清單，供首頁與案件頁使用。
+// 案件文件（存在資料庫）：
+//   { id, setup: 設定檔, values: {參數覆寫}, owner: 負責同仁, status: "active"|"closed",
+//     done: { 期限key: "YYYY-MM-DD" 實際完成日 }, notices: [修正通知], updatedAt }
+import { Calendar, dayOf, isoOf } from "./calendar.js";
+import { compute } from "./engine.js";
+import { overdueAmount } from "./money.js";
+
+export function calendarFor(setup, calData) {
+  return new Calendar(calData, { mode: setup.calendar?.mode || "full" });
+}
+
+export function computeCase(doc, calData) {
+  const cal = calendarFor(doc.setup, calData);
+  return { cal, r: compute(doc.setup, doc.values || {}, cal) };
+}
+
+/** 修正通知的應交日：通知送達次日起算 N 日（或工作天），末日遇休息日順延 */
+export function noticeDue(n, setup, cal) {
+  const t = (setup.noticeTypes || []).find(x => x.k === n.type) || {};
+  const start = dayOf(n.notice) + 1;
+  const days = Math.max(1, Math.round(Number(n.days) || 1));
+  let due = (n.unit || t.unit) === "work" ? cal.addWorkdays(start, days) : start + days - 1;
+  if ((n.roll ?? t.roll) !== false) due = cal.roll(due);
+  return due;
+}
+
+/** 全部期限（含已完成）。每筆：{ key, label, due, kind, penalty, stages, done, basis } */
+export function deadlines(doc, calData) {
+  const { cal, r } = computeCase(doc, calData);
+  const done = doc.done || {};
+  const out = [];
+  const push = (o) => out.push(Object.assign({ done: done[o.key] || null }, o));
+  for (const it of r.items) {
+    if (it.remind && it.kind === "task") push({ key: it.id, label: it.name, due: it.end, kind: "item", penalty: it.penalty, stages: it.stage, basis: it.basis });
+    if (it.remind && it.kind === "periodic") it.ticks.forEach(t => push({ key: it.id + "@" + isoOf(t).slice(0, 7), label: it.name.replace(/（每月.*）/, "") + "（" + isoOf(t).slice(0, 7).replace("-", "/") + "）", due: t, kind: "periodic", penalty: it.penalty, stages: it.stage, basis: it.basis }));
+    if (it.remindFix && it.kind === "cycle") it.segs.filter(s => s.who === "乙方").forEach((s, i) => push({ key: it.id + "#fix" + (i + 1), label: `${it.name}：第 ${i + 1} 次修正（預估）`, due: s.end, kind: "item", penalty: it.penalty, stages: it.stage, basis: it.basis, estimate: true }));
+  }
+  for (const n of doc.notices || []) {
+    const t = (doc.setup.noticeTypes || []).find(x => x.k === n.type) || {};
+    out.push({ key: "notice:" + n.id, label: (n.name || t.name || "修正通知") + (n.label ? "（" + n.label + "）" : ""), due: noticeDue(n, doc.setup, cal), kind: "notice", penalty: t.penalty, stages: t.stage, basis: t.basis, done: n.submittedOn || null, notice: n });
+  }
+  for (const p of r.pays) out.push({ key: "pay:" + p.id, label: p.name + " 可請款", due: p.date, kind: "pay", basis: p.cond, done: done["pay:" + p.id] || null });
+  out.sort((a, b) => a.due - b.due);
+  return { list: out, r, cal };
+}
+
+/** 逾期試算：dailyRate → 依天數與上限；doc → 每次定額（催告後另計） */
+export function penaltyFor(doc, d, today) {
+  const late = today - d.due;
+  if (late <= 0 || d.done || !d.penalty) return null;
+  const p = doc.setup.penalties?.[d.penalty];
+  if (!p) return null;
+  if (p.type === "dailyRate") return { amount: overdueAmount(doc.setup, late, d.stages), text: `每日 ${p.rate}%` };
+  if (p.type === "doc") return { amount: p.perTime, text: `每次 ${p.perTime.toLocaleString("en-US")} 元，催告後每日 ${(p.afterNoticePerDay || 0).toLocaleString("en-US")} 元` };
+  return null;
+}
+
+/** 首頁提醒：未完成、已逾期或 withinDays 天內到期（請款節點只在到期當天前後顯示） */
+export function upcoming(doc, calData, today, withinDays = 7) {
+  const { list } = deadlines(doc, calData);
+  return list.filter(d => !d.done && d.due <= today + withinDays && (d.kind !== "pay" || d.due >= today - 30))
+    .map(d => Object.assign(d, { left: d.due - today, penaltyNow: penaltyFor(doc, d, today) }));
+}
+
+/** 下一個未完成的乙方期限（不含請款） */
+export function nextDeadline(doc, calData, today) {
+  const { list } = deadlines(doc, calData);
+  const open = list.filter(d => !d.done && d.kind !== "pay");
+  return open.find(d => d.due < today) || open.find(d => d.due >= today) || null;
+}
+
+export function todayDay(now = new Date()) {
+  return Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+}

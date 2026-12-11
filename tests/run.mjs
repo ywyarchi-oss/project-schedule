@@ -8,6 +8,7 @@ import { Calendar, dayOf, isoOf } from "../web/js/calendar.js";
 import { compute } from "../web/js/engine.js";
 import { validateCase } from "../web/js/validate.js";
 import { payAmounts, overdueRule, overdueAmount } from "../web/js/money.js";
+import { deadlines, upcoming, nextDeadline, noticeDue } from "../web/js/reminders.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readJSON = p => JSON.parse(fs.readFileSync(path.join(root, p), "utf8"));
@@ -160,6 +161,35 @@ section("金額");
   eq([o.caps.plan, o.caps.design, o.caps.supervise].join(","), "69280,311758,311758", "各階段上限");
   eq(overdueAmount(CASE, 8, ["plan", "design"]), 27712, "規劃設計逾期 8 日");
   eq(overdueAmount(CASE, 200, ["design"]), 311758, "逾期金額不超過上限");
+}
+
+/* ---------- 6. 到期提醒 ---------- */
+section("到期提醒");
+{
+  const today = dayOf("2026-12-11");
+  const doc = { setup: CASE, values: {}, done: {}, notices: [] };
+  const up = upcoming(doc, CAL, today);
+  const find = k => up.find(d => d.key === k);
+  ok(find("plan_submit") && find("plan_submit").left === -25, "計畫書 11/16 到期，12/11 顯示逾期 25 天");
+  eq(find("plan_submit")?.penaltyNow?.amount, 1000, "計畫書逾期：文書逾期每次 1,000 元");
+  eq(find("design")?.penaltyNow?.amount, 9 * 3464, "規劃設計逾期 9 天違約金");
+  ok(find("monthly_report@2026-12"), "12 月工作月報（12/07）逾期提醒");
+  ok(!up.some(d => d.key === "cert"), "超過 7 天後的期限不提醒");
+  eq(nextDeadline(doc, CAL, today).key, "monthly_report@2026-11", "下一個期限＝最早的逾期項目（11/05 工作月報）");
+  const doc2 = structuredClone(doc); doc2.done = { "monthly_report@2026-11": "2026-11-05", plan_submit: "2026-11-16", design: "2026-12-02", "monthly_report@2026-12": "2026-12-07" };
+  const up2 = upcoming(doc2, CAL, today);
+  ok(!up2.some(d => ["plan_submit", "design", "monthly_report@2026-12"].includes(d.key)), "標記完成後不再提醒");
+  eq(nextDeadline(doc2, CAL, today).key, "design_review#fix1", "完成後下一個期限是第 1 次修正");
+  const cal = new Calendar(CAL, { mode: "full" });
+  eq(isoOf(noticeDue({ type: "design", notice: "2026-12-04", days: 7 }, CASE, cal)), "2026-12-11", "修正通知 12/04 送達，7 日 → 12/11");
+  eq(isoOf(noticeDue({ type: "design", notice: "2026-12-05", days: 7 }, CASE, cal)), "2026-12-14", "末日 12/12 週六 → 順延 12/14");
+  eq(isoOf(noticeDue({ type: "design", notice: "2027-01-29", days: 7 }, CASE, cal)), "2027-02-11", "末日 2/5 除夕 → 順延 2/11");
+  const doc3 = structuredClone(doc2); doc3.notices = [{ id: "n1", type: "design", notice: "2026-12-04", days: 7 }];
+  const n = upcoming(doc3, CAL, dayOf("2026-12-13")).find(d => d.key === "notice:n1");
+  ok(n && n.left === -2 && n.penaltyNow.amount === 2 * 3464, "修正通知逾期 2 天，違約金 6,928 元");
+  doc3.notices[0].submittedOn = "2026-12-10";
+  ok(!upcoming(doc3, CAL, dayOf("2026-12-13")).some(d => d.key === "notice:n1"), "已交件的通知不提醒");
+  ok(deadlines(doc, CAL).list.some(d => d.kind === "pay"), "請款節點列入期限清單");
 }
 
 console.log(`\n結果：${pass} 項通過，${fail} 項失敗`);

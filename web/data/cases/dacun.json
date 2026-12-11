@@ -173,7 +173,8 @@
       "counts": true,
       "stage": "plan",
       "penalty": "doc",
-      "basis": "第 8 條第 1 款：甲方通知指定之日起 14 日（指定日當日算入，第 7 條第 5 款（一））"
+      "basis": "第 8 條第 1 款：甲方通知指定之日起 14 日（指定日當日算入，第 7 條第 5 款（一））",
+      "remind": true
     },
     {
       "id": "plan_review",
@@ -234,7 +235,8 @@
         "design"
       ],
       "penalty": "daily",
-      "basis": "第 7 條第 1 款（一）1.：簽約日次日起 30 日"
+      "basis": "第 7 條第 1 款（一）1.：簽約日次日起 30 日",
+      "remind": true
     },
     {
       "id": "design_submit",
@@ -277,7 +279,8 @@
         "design"
       ],
       "penalty": "daily",
-      "basis": "第 8 條第 1 款（甲方審查 20 日）；第 7 條第 1 款（一）1.（修正 7 日曆天，未完成視同逾期）"
+      "basis": "第 8 條第 1 款（甲方審查 20 日）；第 7 條第 1 款（一）1.（修正 7 日曆天，未完成視同逾期）",
+      "remindFix": true
     },
     {
       "id": "approve",
@@ -306,7 +309,8 @@
       },
       "counts": true,
       "stage": "design",
-      "basis": "第 8 條第 15 款：甲方通知日起 5 工作天（假設核定次日通知，始日不算入）"
+      "basis": "第 8 條第 15 款：甲方通知日起 5 工作天（假設核定次日通知，始日不算入）",
+      "remind": true
     },
     {
       "id": "permit",
@@ -435,7 +439,8 @@
       },
       "counts": true,
       "stage": "supervise",
-      "basis": "第 8 條第 16 款（十一）：預算 150 萬以上應提報（提送時點契約未訂，假設開工前）"
+      "basis": "第 8 條第 16 款（十一）：預算 150 萬以上應提報（提送時點契約未訂，假設開工前）",
+      "remind": true
     },
     {
       "id": "start_work",
@@ -526,7 +531,8 @@
       "monthDay": 5,
       "roll": true,
       "stage": "supervise",
-      "basis": "附件 1（三）6."
+      "basis": "附件 1（三）6.",
+      "remind": true
     },
     {
       "id": "complete",
@@ -555,7 +561,8 @@
       },
       "counts": true,
       "stage": "supervise",
-      "basis": "附件 1（三）9.：申請完工之日起 7 日內"
+      "basis": "附件 1（三）9.：申請完工之日起 7 日內",
+      "remind": true
     },
     {
       "id": "license",
@@ -657,7 +664,8 @@
       "monthDay": 5,
       "roll": true,
       "penalty": "doc",
-      "basis": "第 8 條第 16 款（二）；逾期每次 1,000 元（第 13 條第 2 款）"
+      "basis": "第 8 條第 16 款（二）；逾期每次 1,000 元（第 13 條第 2 款）",
+      "remind": true
     },
     {
       "id": "insurance",
@@ -819,6 +827,77 @@
       }
     }
   },
+  "noticeTypes": [
+    {
+      "k": "plan",
+      "name": "服務實施計畫書修正",
+      "days": 7,
+      "unit": "calendar",
+      "roll": true,
+      "penalty": "doc",
+      "basis": "第 8 條第 1 款：甲方通知後 7 個日曆天內改正"
+    },
+    {
+      "k": "design",
+      "name": "規劃設計成果修正",
+      "days": 7,
+      "unit": "calendar",
+      "roll": true,
+      "penalty": "daily",
+      "stage": [
+        "plan",
+        "design"
+      ],
+      "basis": "第 7 條第 1 款（一）1.：通知次日起 7 日曆天，未完成視同逾期"
+    },
+    {
+      "k": "stage",
+      "name": "各階段書面資料退回修正",
+      "unit": "calendar",
+      "roll": true,
+      "penalty": "daily",
+      "basis": "第 8 條第 1 款（一）：依甲方給予之期限"
+    },
+    {
+      "k": "code",
+      "name": "細目編碼正確率修正",
+      "unit": "calendar",
+      "roll": true,
+      "penalty": "daily",
+      "basis": "第 8 條第 16 款（十三）：依甲方給予之期限，逾期依第 13 條第 1 款計違約金"
+    },
+    {
+      "k": "change",
+      "name": "契約變更相關文件",
+      "days": 10,
+      "unit": "calendar",
+      "roll": true,
+      "basis": "第 15 條第 1 款：接獲通知後 10 日內"
+    },
+    {
+      "k": "cdesign",
+      "name": "變更設計預算書圖",
+      "unit": "calendar",
+      "roll": true,
+      "penalty": "daily",
+      "basis": "附件 1（三）10.：依甲方規定期限，未完成視同逾期"
+    },
+    {
+      "k": "defect",
+      "name": "審查／驗收瑕疵改正",
+      "unit": "calendar",
+      "roll": true,
+      "penalty": "daily",
+      "basis": "第 12 條第 4、6 款：依甲方限期，逾期依第 13 條計違約金"
+    },
+    {
+      "k": "other",
+      "name": "其他",
+      "unit": "calendar",
+      "roll": true,
+      "basis": "依甲方通知所載期限"
+    }
+  ],
   "pending": [
     {
       "clause": "第 3 條附件 2",
