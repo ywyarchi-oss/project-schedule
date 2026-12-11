@@ -7,6 +7,7 @@ import { JSDOM } from "jsdom";
 import { Calendar, dayOf, isoOf } from "../web/js/calendar.js";
 import { compute, requiredDates } from "../web/js/engine.js";
 import { validateCase } from "../web/js/validate.js";
+import { toTrash, restore, daysLeft, expired, isTrashed } from "../web/js/trash.js";
 import { payAmounts, overdueRule, overdueAmount } from "../web/js/money.js";
 import { deadlines, upcoming, nextDeadline, noticeDue, submitAlerts } from "../web/js/reminders.js";
 
@@ -228,6 +229,23 @@ section("簽約日、決標日");
   eq(isoOf(r.byId.plan_submit.end), "2026-11-16", "計畫書仍從簽約日起算");
   const bad = structuredClone(CASE); bad.params.find(p => p.k === "sign").default = "2026-11-02";
   ok(validateCase(bad, CAL).errors.some(e => e.includes("不可有預設值")), "日期參數不可有預設值");
+}
+
+/* ---------- 9. 垃圾桶 ---------- */
+section("垃圾桶");
+{
+  const a = { id: "a", setup: CASE, values: { sign: "2026-11-02" }, status: "active", done: {}, notices: [] };
+  const b = Object.assign(structuredClone(a), { id: "b", status: "closed" });
+  const ta = toTrash(a, new Date("2026-12-11T02:00:00Z")), tb = toTrash(b, new Date("2026-11-01T02:00:00Z"));
+  ok(isTrashed(ta) && ta.prevStatus === "active", "移到垃圾桶記下原狀態");
+  eq(restore(ta).status, "active", "還原成進行中");
+  eq(restore(tb).status, "closed", "已結案的還原後仍是已結案");
+  ok(!("trashedAt" in restore(ta)), "還原後清掉垃圾桶時間");
+  eq(daysLeft(ta, dayOf("2026-12-11")), 30, "剛移入剩 30 天");
+  eq(daysLeft(ta, dayOf("2027-01-05")), 5, "25 天後剩 5 天");
+  eq(expired([ta, tb, a], dayOf("2026-12-11")).join(","), "b", "放滿 30 天的才自動永久刪除");
+  eq(submitAlerts([ta], CAL, dayOf("2026-12-11"), 2).length, 0, "垃圾桶裡的案件不提醒");
+  ok(submitAlerts([restore(ta)], CAL, dayOf("2026-12-11"), 2).length > 0, "還原後恢復提醒");
 }
 
 console.log(`\n結果：${pass} 項通過，${fail} 項失敗`);

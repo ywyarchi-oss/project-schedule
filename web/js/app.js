@@ -6,6 +6,7 @@ import { payAmounts, overdueRule, stageAmounts, money } from "./money.js";
 import { calendarFor, computeCase, deadlines, upcoming, nextDeadline, penaltyFor, noticeDue, todayDay, submitAlerts } from "./reminders.js";
 import { renderGantt } from "./gantt.js";
 import { createStore } from "./store.js";
+import { KEEP_DAYS, isTrashed, toTrash, restore, daysLeft, expired } from "./trash.js";
 import { ALLOWED_EMAIL } from "./firebase-config.js";
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -38,7 +39,7 @@ async function boot() {
     renderWho();
     if (u && !S.subscribed) {
       S.subscribed = true;
-      S.store.subscribe(list => { S.cases = list; S.loaded = true; route(true); }, e => showError(e));
+      S.store.subscribe(list => { S.cases = list; S.loaded = true; purgeExpired(); navTrash(); route(true); }, e => showError(e));
       S.store.subscribeTeam(t => { S.team = t; if (location.hash.startsWith("#/settings")) route(); });
       S.store.subscribeSettings(v => { S.remindDays = Number.isFinite(v.remindDays) ? v.remindDays : 2; renderAlert(); if (location.hash.startsWith("#/settings")) route(); });
     }
@@ -74,7 +75,54 @@ function route(fromData) {
   S.caseId = null;
   if (h.startsWith("#/new")) { if (!fromData) renderNew(); return; }
   if (h.startsWith("#/settings")) return renderSettings();
+  if (h.startsWith("#/trash")) return renderTrash();
   renderHome();
+}
+
+/* ---------------- 垃圾桶 ---------------- */
+function navTrash() {
+  const n = S.cases.filter(isTrashed).length;
+  $("#navTrash").textContent = n ? `垃圾桶（${n}）` : "垃圾桶";
+}
+function purgeExpired() {
+  if (S.purging) return;
+  const ids = expired(S.cases, today());
+  if (!ids.length) return;
+  S.purging = true;
+  Promise.all(ids.map(id => S.store.deleteCase(id))).catch(() => {}).finally(() => { S.purging = false; });
+}
+async function trashCase(id) {
+  try { await S.store.saveCase(toTrash(byId(id))); toast("已移到垃圾桶，" + KEEP_DAYS + " 天內可以還原"); location.hash = "#/"; }
+  catch (e) { toast("移到垃圾桶失敗：" + (e.code || e.message) + "。請確認是用共用帳號登入。"); }
+}
+async function restoreCase(id, go) {
+  try { await S.store.saveCase(restore(byId(id))); toast("已還原"); if (go) location.hash = "#/case/" + id; }
+  catch (e) { toast("還原失敗：" + (e.code || e.message)); }
+}
+function purgeButton(b, id) {
+  if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "確定永久刪除？再按一次"; setTimeout(() => { if (b.isConnected) { b.dataset.armed = ""; b.textContent = "永久刪除"; } }, 4000); return; }
+  b.disabled = true;
+  S.store.deleteCase(id).then(() => toast("已永久刪除"), e => { b.disabled = false; toast("刪除失敗：" + (e.code || e.message)); });
+}
+function renderTrash() {
+  const t = today();
+  const list = S.cases.filter(isTrashed).sort((a, b) => (b.trashedAt || "").localeCompare(a.trashedAt || ""));
+  let h = `<h1>垃圾桶</h1><p class="sub">刪除的案件會先放在這裡，${KEEP_DAYS} 天內可以還原；放滿 ${KEEP_DAYS} 天會自動永久刪除。垃圾桶裡的案件不會出現在總覽與提醒。</p><section class="card">`;
+  if (!list.length) h += `<p class="empty">垃圾桶是空的。</p>`;
+  else {
+    h += `<div class="tablewrap"><table class="stack"><thead><tr><th>案名</th><th>甲方</th><th>移到垃圾桶</th><th>自動刪除</th><th></th></tr></thead><tbody>`;
+    for (const c of list) {
+      const left = daysLeft(c, t);
+      h += `<tr><td data-l="案名"><a href="#/case/${c.id}">${esc(c.setup.case.name)}</a></td><td data-l="甲方">${esc(c.setup.case.owner || "")}</td>
+        <td data-l="移入" class="num nowrap">${c.trashedAt ? fmt(Math.floor(Date.parse(c.trashedAt) / 86400000)) : "—"}</td>
+        <td data-l="自動刪除" class="nowrap">${left <= 1 ? '<span class="left-late">今天</span>' : `<span class="${left <= 7 ? "left-soon" : "left-ok"}">${left} 天後</span>`}</td>
+        <td data-l="" class="nowrap"><button class="mini primary" data-restore="${c.id}">還原</button> <button class="mini danger" data-purge="${c.id}">永久刪除</button></td></tr>`;
+    }
+    h += `</tbody></table></div>`;
+  }
+  $("#app").innerHTML = h + `</section>`;
+  $("#app").querySelectorAll("[data-restore]").forEach(b => b.onclick = () => { b.disabled = true; restoreCase(b.dataset.restore); });
+  $("#app").querySelectorAll("[data-purge]").forEach(b => b.onclick = () => purgeButton(b, b.dataset.purge));
 }
 
 /* ---------------- 繳交提醒列（每頁上方） ---------------- */
@@ -115,7 +163,7 @@ function renderLogin() {
 function renderHome() {
   const t = today();
   const fOwner = S.fOwner || "", fStatus = S.fStatus || "active";
-  const cases = S.cases.filter(c => (fStatus === "all" || (c.status || "active") === fStatus) && (!fOwner || c.owner === fOwner))
+  const cases = S.cases.filter(c => !isTrashed(c) && (fStatus === "all" || (c.status || "active") === fStatus) && (!fOwner || c.owner === fOwner))
     .sort((a, b) => (a.setup.case.name || "").localeCompare(b.setup.case.name || "", "zh-Hant"));
   const rows = [];
   const missing = new Set();
@@ -214,7 +262,7 @@ function preview(setup) {
     return;
   }
   S.draft = setup;
-  const dup = S.cases.find(c => c.setup.case.name === setup.case.name);
+  const dup = S.cases.find(c => !isTrashed(c) && c.setup.case.name === setup.case.name);
   const need = requiredDates(setup);
   const dates = setup.params.filter(p => p.type === "date");
   const amt = payAmounts(setup);
@@ -271,16 +319,18 @@ function preview(setup) {
 /* ---------------- 案件頁 ---------------- */
 function renderCase(id, fromData) {
   const c = byId(id);
-  if (!c) { $("#app").innerHTML = `<div class="warn"><b>找不到案件</b><span>可能已被刪除。<a href="#/">回總覽</a></span></div>`; return; }
-  if (fromData && S.caseId === id) return updateCase();
-  S.caseId = id; S.showAll = false; S.showDone = false;
+  if (!c) { $("#app").innerHTML = `<div class="warn"><b>找不到案件</b><span>可能已被永久刪除。<a href="#/">回總覽</a>・<a href="#/trash">看垃圾桶</a></span></div>`; return; }
+  if (fromData && S.caseId === id && S.caseStatus === c.status) return updateCase();
+  S.caseId = id; S.caseStatus = c.status; S.showAll = false; S.showDone = false;
   const s = c.setup;
   $("#app").innerHTML = `
   <div class="row2"><div><h1>${esc(s.case.name)}</h1>
     <p class="sub">甲方：${esc(s.case.owner || "")} · ${esc(s.contract?.title || "")}（${esc(s.contract?.version || "")}）· 契約檔：${esc(s.contract?.file || "—")}</p></div>
     <span class="spacer"></span>
     <label class="small muted">負責</label><select id="cOwner"><option value="">（未指定）</option>${[...new Set([...S.team, c.owner].filter(Boolean))].map(t => `<option ${t === c.owner ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+    ${isTrashed(c) ? "" : `<button class="danger" id="del">移到垃圾桶</button>`}
   </div>
+  ${isTrashed(c) ? `<div class="warn note"><b>在垃圾桶</b><span>這個案件在垃圾桶裡，不會出現在總覽與提醒；${Math.max(0, daysLeft(c, today()))} 天後自動永久刪除。 <button class="mini primary" id="tRestore">還原</button> <button class="mini danger" id="tPurge">永久刪除</button></span></div>` : ""}
   <section class="keys" id="keys"></section>
   <section class="warns" id="warns"></section>
   <section class="card"><h2>期限與完成紀錄</h2><p class="small muted">完成後填上實際完成日，就不會再出現在提醒裡。預設只列已逾期與 60 天內的項目。（實際日期帶動後續工項順延，下一步會加入。）</p><div class="tablewrap" id="dl"></div></section>
@@ -302,8 +352,7 @@ function renderCase(id, fromData) {
       <button id="copy">複製工項表（可貼到 Excel）</button>
       <button id="dl-json">下載設定檔</button>
       <span class="spacer"></span>
-      <button id="close">${(c.status || "active") === "active" ? "結案" : "重新開啟"}</button>
-      <button class="danger" id="del">刪除案件</button>
+      ${isTrashed(c) ? "" : `<button id="close">${(c.status || "active") === "active" ? "結案" : "重新開啟"}</button>`}
     </div></section>
   <section><div class="legend">
     <span><i class="sw b"></i>乙方工作</span><span><i class="sw l"></i>乙方持續性／視需要</span><span><i class="sw o"></i>甲方審查／外部機關</span>
@@ -350,12 +399,10 @@ function bindCase(c) {
     a.href = URL.createObjectURL(new Blob([JSON.stringify(byId(id).setup, null, 2)], { type: "application/json" }));
     a.download = (byId(id).setup.case.name || "案件").replace(/[\\/:*?"<>|]/g, "") + ".json"; a.click();
   };
-  $("#close").onclick = () => { const x = structuredClone(byId(id)); x.status = (x.status || "active") === "active" ? "closed" : "active"; save(x).then(() => renderCase(id)); };
-  $("#del").onclick = e => {
-    const b = e.target;
-    if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "確定刪除？再按一次"; setTimeout(() => { if (b.isConnected) { b.dataset.armed = ""; b.textContent = "刪除案件"; } }, 4000); return; }
-    S.store.deleteCase(id).then(() => { toast("已刪除"); location.hash = "#/"; }, e => { b.dataset.armed = ""; b.textContent = "刪除案件"; toast("刪除失敗：" + (e.code || e.message) + "。請確認是用共用帳號登入。"); });
-  };
+  const cl = $("#close"); if (cl) cl.onclick = () => { const x = structuredClone(byId(id)); x.status = (x.status || "active") === "active" ? "closed" : "active"; save(x).then(() => renderCase(id)); };
+  const del = $("#del"); if (del) del.onclick = () => { del.disabled = true; trashCase(id); };
+  const tr = $("#tRestore"); if (tr) tr.onclick = () => { tr.disabled = true; restoreCase(id).then(() => renderCase(id)); };
+  const tp = $("#tPurge"); if (tp) tp.onclick = () => { purgeButton(tp, id); };
   // 修正通知
   const sel = $("#nType"), nDate = $("#nDate"), nDays = $("#nDays");
   const sync = fromSel => {
