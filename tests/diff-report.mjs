@@ -5,8 +5,9 @@ import { compute } from "../web/js/engine.js";
 const CAL = JSON.parse(fs.readFileSync(new URL("../web/data/calendar/tw-gov.json", import.meta.url)));
 const CASE = JSON.parse(fs.readFileSync(new URL("../web/data/cases/dacun.json", import.meta.url)));
 const { compatCase } = await import("./compat.mjs");
-const a = compute(compatCase(CASE), {}, new Calendar(CAL, { mode: "weekend" }));
-const b = compute(CASE, {}, new Calendar(CAL, { mode: "full" }));
+const V = { sign: "2026-11-02" };
+const a = compute(compatCase(CASE), V, new Calendar(CAL, { mode: "weekend" }));
+const b = compute(CASE, V, new Calendar(CAL, { mode: "full" }));
 const why = id => b.notes.filter(n => n.item.startsWith(b.byId[id].name)).map(n => `${fmt(n.from,false).slice(5)} ${n.reason}→${fmt(n.to,false).slice(5)}`).join("；");
 const lines = ["| 工項 | 原甘特圖 | 依契約 | 差 | 原因 |", "|---|---|---|---|---|"];
 for (const it of b.items) {

@@ -1,18 +1,19 @@
 #!/usr/bin/env node
 // 檢查案件設定檔並印出核對摘要（Markdown）
-// 用法：node tools/check-case.mjs <設定檔.json> [--compare 範本.json]
+// 用法：node tools/check-case.mjs <設定檔.json> [--compare 範本.json] [--sign YYYY-MM-DD] [--award YYYY-MM-DD]
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Calendar, fmt } from "../web/js/calendar.js";
-import { compute } from "../web/js/engine.js";
+import { compute, requiredDates } from "../web/js/engine.js";
 import { validateCase } from "../web/js/validate.js";
 import { stageAmounts, payAmounts, overdueRule, money } from "../web/js/money.js";
 
 const STAGE = { study: "可行性研究", plan: "規劃", design: "設計", supervise: "監造", other: "其他" };
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
-const file = args.find(a => !a.startsWith("--"));
+const opt = k => { const i = args.indexOf("--" + k); return i >= 0 ? args[i + 1] : null; };
+const file = args.find((a, i) => !a.startsWith("--") && !(i > 0 && args[i - 1].startsWith("--")));
 if (!file) { console.error("用法：node tools/check-case.mjs <設定檔.json> [--compare 範本.json]"); process.exit(2); }
 const ci = args.indexOf("--compare");
 const cmpFile = ci >= 0 ? args[ci + 1] : path.join(root, "web/data/cases/dacun.json");
@@ -33,9 +34,13 @@ if (warnings.length) L.push("## ⚠ 提醒", ...warnings.map(e => "- " + e), "")
 if (errors.length) { console.log(L.join("\n")); process.exit(1); }
 
 const cal = new Calendar(CAL, { mode: c.calendar?.mode || "full" });
-const r = compute(c, {}, cal);
+const vals = {}, guessed = [];
+for (const k of requiredDates(c)) { if (opt(k)) vals[k] = opt(k); else { vals[k] = new Date().toISOString().slice(0, 10); guessed.push(k); } }
+if (opt("sign")) vals.sign = opt("sign"); if (opt("award")) vals.award = opt("award");
+const r = compute(c, vals, cal);
+const plabel = k => (c.params.find(p => p.k === k) || {}).label || k;
 
-L.push("## 關鍵日期（以預設參數試算）", "| 項目 | 日期 | 依據 |", "|---|---|---|");
+L.push("## 關鍵日期", `試算日期：${Object.entries(vals).map(([k, v]) => `${plabel(k)} ${v}`).join("、")}${guessed.length ? `（${guessed.map(plabel).join("、")}未提供，暫用今天，**正式日期請使用者匯入時填**）` : ""}`, "", "| 項目 | 日期 | 依據 |", "|---|---|---|");
 for (const it of r.items) {
   if (it.kind === "milestone") L.push(`| ${it.name} | ${fmt(it.date)} | ${it.basis || ""} |`);
   else if (it.counts && it.who === "乙方" && it.kind === "task" && it.length) L.push(`| ${it.name}（期限） | ${fmt(it.end)} | ${it.basis || ""} |`);

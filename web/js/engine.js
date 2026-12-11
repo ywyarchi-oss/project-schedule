@@ -22,7 +22,8 @@ export function normalizeParams(defs, values = {}) {
   for (const d of defs) {
     let v = values[d.k] ?? d.default;
     if (d.type === "date") {
-      try { dayOf(v); } catch { v = d.default; }
+      // 日期一律由使用者填；沒填或格式錯 → null（用到時會提示要填）
+      try { dayOf(v); } catch { v = null; }
       p[d.k] = v;
       continue;
     }
@@ -36,8 +37,21 @@ export function normalizeParams(defs, values = {}) {
   return p;
 }
 
+/** 設定檔裡被規則用到的日期參數（例如 sign、award），匯入時必填 */
+export function requiredDates(tpl) {
+  const used = new Set();
+  const dates = new Set((tpl.params || []).filter(p => p.type === "date").map(p => p.k));
+  JSON.stringify([tpl.items, tpl.pays], (k, v) => { if (k === "ref" && typeof v === "string" && v.startsWith("$") && dates.has(v.slice(1))) used.add(v.slice(1)); return v; });
+  return [...used];
+}
+
+export class MissingDate extends Error {
+  constructor(param) { super(`請先填「${param.label || param.k}」`); this.param = param.k; }
+}
+
 export function compute(tpl, values, cal) {
   const P = normalizeParams(tpl.params || [], values);
+  const pdef = Object.fromEntries((tpl.params || []).map(d => [d.k, d]));
   const items = tpl.items || [];
   const byId = Object.fromEntries(items.map(it => [it.id, it]));
   const res = {};      // id → 計算結果
@@ -68,7 +82,11 @@ export function compute(tpl, values, cal) {
     if (s.max) return Math.max(...s.max.map(point));
     if (s.min) return Math.min(...s.min.map(point));
     let base;
-    if (s.ref.startsWith("$")) base = dayOf(P[s.ref.slice(1)]);
+    if (s.ref.startsWith("$")) {
+      const k = s.ref.slice(1);
+      if (!P[k]) throw new MissingDate(pdef[k] || { k });
+      base = dayOf(P[k]);
+    }
     else {
       const r = get(s.ref);
       base = (s.at === "start") ? r.start : r.end;
@@ -163,7 +181,7 @@ export function compute(tpl, values, cal) {
 
   return {
     params: P,
-    sign: dayOf(P.sign),
+    sign: P.sign ? dayOf(P.sign) : Math.min(...out.map(x => x.start)),
     items: out,
     byId: Object.fromEntries(out.map(x => [x.id, x])),
     pays,

@@ -1,7 +1,7 @@
 // 案件設定檔檢查：匯入前、Claude 轉換契約後都要跑。
 // 回傳 { errors: [...], warnings: [...] }；errors 不是空的就不能匯入。
 import { dayOf, Calendar } from "./calendar.js";
-import { compute } from "./engine.js";
+import { compute, requiredDates } from "./engine.js";
 
 export const FORMAT = "schedule-case/1";
 const KINDS = ["milestone", "task", "cycle", "periodic"];
@@ -30,11 +30,12 @@ export function validateCase(c, calData) {
     if (!p.k) { E("參數缺少 k"); continue; }
     if (params.has(p.k)) E(`參數 ${p.k} 重複`);
     params.set(p.k, p);
-    if (p.type === "date") { try { dayOf(p.default); } catch { E(`參數 ${p.k} 的預設日期格式錯誤：${p.default}`); } }
+    if (p.type === "date") { if (p.default != null) E(`日期參數 ${p.k} 不可有預設值（日期一律由使用者填，避免誤用其他日期）`); }
     else if (p.type !== "bool" && typeof p.default !== "number") E(`參數 ${p.k} 的預設值應為數字`);
     if (p.tag && !TAGS.includes(p.tag)) W(`參數 ${p.k} 的 tag「${p.tag}」不是 契約／假設／待確認`);
   }
   if (!params.has("sign") || params.get("sign").type !== "date") E("必須有日期參數 sign（簽約日）");
+  if (!params.has("award") || params.get("award").type !== "date") W("建議有日期參數 award（決標日），沒有用到也可留作紀錄");
 
   // 工項
   const ids = new Set();
@@ -106,7 +107,8 @@ export function validateCase(c, calData) {
   // 試算一次，確認沒有循環參照或其他錯誤
   if (!errors.length) {
     try {
-      const r = compute(c, {}, new Calendar(calData, { mode: c.calendar?.mode || "full" }));
+      const trial = Object.fromEntries(requiredDates(c).map(k => [k, "2027-03-01"])); // 試算用的假日期
+      const r = compute(c, trial, new Calendar(calData, { mode: c.calendar?.mode || "full" }));
       for (const it of r.items) if (it.end < it.start - 1) W(`工項 ${it.id} 結束日早於開始日`);
     } catch (e) { E("試算失敗：" + e.message); }
   }

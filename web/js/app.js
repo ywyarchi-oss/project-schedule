@@ -1,9 +1,9 @@
 // 工程時程管理系統：畫面
 import { fmt, isoOf, dayOf } from "./calendar.js";
-import { toRows } from "./engine.js";
+import { toRows, requiredDates, MissingDate } from "./engine.js";
 import { validateCase } from "./validate.js";
 import { payAmounts, overdueRule, stageAmounts, money } from "./money.js";
-import { computeCase, deadlines, upcoming, nextDeadline, penaltyFor, noticeDue, todayDay, submitAlerts } from "./reminders.js";
+import { calendarFor, computeCase, deadlines, upcoming, nextDeadline, penaltyFor, noticeDue, todayDay, submitAlerts } from "./reminders.js";
 import { renderGantt } from "./gantt.js";
 import { createStore } from "./store.js";
 import { ALLOWED_EMAIL } from "./firebase-config.js";
@@ -141,7 +141,7 @@ function renderHome() {
   else {
     h += `<div class="tablewrap"><table class="stack"><thead><tr><th>案件</th><th>項目</th><th>應交日</th><th>狀態</th><th class="r">違約金試算</th><th>負責</th><th></th></tr></thead><tbody>`;
     for (const { c, d, err } of rows) {
-      if (err) { h += `<tr class="late"><td>${esc(c.setup.case.name)}</td><td colspan="6">計算錯誤：${esc(err)}</td></tr>`; continue; }
+      if (err) { h += `<tr class="late"><td data-l="案件"><a href="#/case/${c.id}">${esc(c.setup.case.name)}</a></td><td data-l="" colspan="6">${esc(err)}，請到案件頁的「排程參數」填入。</td></tr>`; continue; }
       h += `<tr class="${d.left < 0 ? "late" : ""}"><td data-l="案件"><a href="#/case/${c.id}">${esc(c.setup.case.name)}</a></td>
         <td data-l="項目"><div>${kindTag(d.kind)} ${esc(d.label)}<div class="tbasis">${esc(d.basis || "")}</div></div></td>
         <td data-l="應交日" class="nowrap num">${fmt(d.due)}</td><td data-l="狀態" class="nowrap">${leftText(d.left)}</td>
@@ -209,18 +209,17 @@ function renderNew() {
 
 function preview(setup) {
   const { errors, warnings } = validateCase(setup, S.CAL);
-  let h = "";
   if (errors.length) {
     $("#preview").innerHTML = `<div class="warn"><b>無法匯入</b><span>設定檔有錯誤，請把以下訊息交給 Claude 修正：<ul>${errors.map(e => `<li>${esc(e)}</li>`).join("")}</ul></span></div>`;
     return;
   }
   S.draft = setup;
-  const signDef = setup.params.find(p => p.k === "sign").default;
   const dup = S.cases.find(c => c.setup.case.name === setup.case.name);
-  const { r } = computeCase({ setup, values: {} }, S.CAL);
+  const need = requiredDates(setup);
+  const dates = setup.params.filter(p => p.type === "date");
   const amt = payAmounts(setup);
-  h += `<section class="card"><h2>2. 確認內容</h2>`;
-  if (dup) h += `<div class="warn note"><b>同名案件</b><span>已經有「${esc(dup.setup.case.name)}」。可以選擇取代它（保留原本的完成紀錄與修正通知），或另建一案。</span></div>`;
+  let h = `<section class="card"><h2>2. 確認內容</h2>`;
+  if (dup) h += `<div class="warn note"><b>同名案件</b><span>已經有「${esc(dup.setup.case.name)}」。可以選擇取代它（保留原本的日期、完成紀錄與修正通知），或另建一案。</span></div>`;
   if (warnings.length) h += `<div class="warn note"><b>提醒</b><span>${warnings.map(esc).join("<br>")}</span></div>`;
   h += `<table><tbody>
     <tr><th>案名</th><td>${esc(setup.case.name)}</td></tr>
@@ -228,31 +227,43 @@ function preview(setup) {
     <tr><th>契約</th><td>${esc(setup.contract?.title || "")}（${esc(setup.contract?.version || "")}）· ${esc(setup.contract?.file || "")}</td></tr>
     <tr><th>服務費</th><td class="num">${money(setup.contract?.fee)} 元</td></tr>
     <tr><th>工項</th><td>${setup.items.length} 項 · 請款 ${setup.pays?.length || 0} 期 · 待確認 ${setup.pending?.length || 0} 項</td></tr>
+    <tr><th>起算日</th><td>${need.map(k => esc(dates.find(p => p.k === k)?.label || k)).join("、")}（契約的期限從這${need.length > 1 ? "些" : "個"}日期起算）</td></tr>
   </tbody></table>
-  <h2 style="margin-top:14px">關鍵日期（依下方簽約日）</h2><div class="tablewrap"><table><tbody>
-  ${r.items.filter(i => i.kind === "milestone").map(i => `<tr><td>${esc(i.name)}</td><td class="num nowrap">${fmt(i.date)}</td></tr>`).join("")}
-  </tbody></table></div>
-  <h2 style="margin-top:14px">請款</h2><div class="tablewrap"><table><tbody>
-  ${r.pays.map((p, i) => `<tr><td>${esc(p.name)}</td><td class="r num">${money(amt[i])} 元</td><td class="num nowrap">${fmt(p.date)}</td></tr>`).join("")}
-  </tbody></table></div>
   ${setup.pending?.length ? `<h2 style="margin-top:14px">契約空白、需向甲方確認</h2><ul>${setup.pending.map(p => `<li>${esc(p.clause ? p.clause + "：" : "")}${esc(p.text)}</li>`).join("")}</ul>` : ""}
   </section>
-  <section class="card"><h2>3. 建立</h2><div class="row2">
-    <label>簽約日 <input type="date" id="nSign" value="${esc(signDef)}"></label>
-    <label>負責同仁 <select id="nOwner"><option value="">（未指定）</option>${S.team.map(t => `<option>${esc(t)}</option>`).join("")}</select></label>
+  <section class="card"><h2>3. 填日期並建立</h2>
+    <p class="small muted">日期請照實際狀況填，系統不會自動帶入。標 * 的是契約期限的起算日，一定要填。</p>
+    <div class="row2">
+    ${dates.map(p => `<label>${esc(p.label)}${need.includes(p.k) ? ' <b class="left-late">*</b>' : ""} <input type="date" class="nDate" data-k="${esc(p.k)}" value="${esc(dup?.values?.[p.k] || "")}"></label>`).join("")}
+    <label>負責同仁 <select id="nOwner"><option value="">（未指定）</option>${S.team.map(t => `<option ${dup?.owner === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
     ${dup ? `<label><input type="checkbox" id="nReplace" checked> 取代原案</label>` : ""}
     <button class="primary" id="create">建立案件</button></div>
-    <p class="small muted">簽約日、假設天數建立後都還能在案件頁修改。</p></section>`;
+    <div id="nKeys" style="margin-top:12px"></div>
+    <p class="small muted">日期、假設天數建立後都還能在案件頁修改。</p></section>`;
   $("#preview").innerHTML = h;
+  const vals = () => Object.fromEntries([...document.querySelectorAll(".nDate")].filter(i => i.value).map(i => [i.dataset.k, i.value]));
+  const missing = () => need.filter(k => !vals()[k]).map(k => dates.find(p => p.k === k)?.label || k);
+  const showKeys = () => {
+    const m = missing();
+    if (m.length) { $("#nKeys").innerHTML = `<p class="small muted">填好${m.map(esc).join("、")}後，這裡會顯示關鍵日期與請款時間。</p>`; return; }
+    try {
+      const { r } = computeCase({ setup, values: vals() }, S.CAL);
+      $("#nKeys").innerHTML = `<div class="tablewrap"><table><thead><tr><th>關鍵日期</th><th>日期</th><th class="r">請款金額</th></tr></thead><tbody>
+        ${r.items.filter(i => i.kind === "milestone").map(i => { const a = r.pays.reduce((s, p, k) => s + (p.date === i.date && i.pay ? (amt[k] || 0) : 0), 0); return `<tr><td>${esc(i.name)}</td><td class="num nowrap">${fmt(i.date)}</td><td class="r num">${a ? money(a) : ""}</td></tr>`; }).join("")}
+        </tbody></table></div>`;
+    } catch (e) { $("#nKeys").innerHTML = `<div class="warn"><b>無法試算</b><span>${esc(e.message)}</span></div>`; }
+  };
+  document.querySelectorAll(".nDate").forEach(i => i.oninput = showKeys);
+  showKeys();
   $("#create").onclick = async () => {
-    const sign = $("#nSign").value;
-    try { dayOf(sign); } catch { toast("請填簽約日"); return; }
+    const m = missing();
+    if (m.length) { toast("請填" + m.join("、")); return; }
+    const v = vals();
     const replace = dup && $("#nReplace")?.checked;
-    const doc = replace ? Object.assign(structuredClone(dup), { setup, values: Object.assign({}, dup.values, { sign }) })
-      : { setup, values: { sign }, owner: $("#nOwner").value, status: "active", done: {}, notices: [], createdAt: new Date().toISOString() };
-    if (!replace && $("#nOwner").value) doc.owner = $("#nOwner").value;
+    const doc = replace ? Object.assign(structuredClone(dup), { setup, values: Object.assign({}, dup.values, v), owner: $("#nOwner").value || dup.owner })
+      : { setup, values: v, owner: $("#nOwner").value, status: "active", done: {}, notices: [], createdAt: new Date().toISOString() };
     $("#create").disabled = true;
-    try { const id = await S.store.saveCase(doc); toast("已建立案件"); location.hash = "#/case/" + id; }
+    try { const id = await S.store.saveCase(doc); toast(replace ? "已更新案件" : "已建立案件"); location.hash = "#/case/" + id; }
     catch (e) { $("#create").disabled = false; toast("建立失敗：" + (e.code || e.message)); }
   };
 }
@@ -309,12 +320,12 @@ function renderCase(id, fromData) {
 function renderParams(c) {
   const box = $("#params"); box.innerHTML = "";
   for (const f of c.setup.params) {
-    const v = (c.values || {})[f.k] ?? f.default;
+    const v = (c.values || {})[f.k] ?? f.default ?? "";
     const w = document.createElement("div"); w.className = "param";
     const unit = f.type === "date" ? "" : f.unit || (f.k === "rounds" ? "（回）" : "（日）");
     w.innerHTML = `<label for="p-${f.k}"><span>${esc(f.label)}${unit}</span><span class="chip ${TAG[f.tag] || "a"}">${esc(f.tag || "假設")}</span></label>
       <input id="p-${f.k}" type="${f.type === "date" ? "date" : "number"}" ${f.type === "date" ? "" : `min="${f.min ?? 0}" ${f.max != null ? `max="${f.max}"` : ""} step="1" inputmode="numeric"`} value="${esc(v)}">
-      <div class="hint">${esc(f.hint || "")}${v !== f.default ? ` · 契約預設 ${esc(f.default)}` : ""}</div>`;
+      <div class="hint">${esc(f.hint || "")}${f.type !== "date" && v !== f.default ? ` · 契約預設 ${esc(f.default)}` : ""}</div>`;
     box.appendChild(w);
     w.querySelector("input").addEventListener("input", ev => {
       const cur = byId(S.caseId); cur.values = cur.values || {};
@@ -330,7 +341,7 @@ function bindCase(c) {
   $("#cOwner").onchange = e => { const x = structuredClone(byId(id)); x.owner = e.target.value; save(x); };
   $("#zoom").onchange = e => { S.ppd = Number(e.target.value) || 3; updateCase(); };
   $("#copy").onclick = () => {
-    const { r } = computeCase(byId(id), S.CAL);
+    let r; try { ({ r } = computeCase(byId(id), S.CAL)); } catch (e) { return toast(e.message); }
     const lines = [["階段", "工項", "負責", "開始日", "結束日", "天數", "契約依據"].join("\t")].concat(toRows(r).map(x => [x.phase, x.name, x.kind === "milestone" ? "里程碑" : x.who, x.start, x.end, x.days, x.basis].join("\t")));
     navigator.clipboard.writeText(lines.join("\n")).then(() => toast("已複製，可直接貼到 Excel"), () => toast("瀏覽器不允許複製"));
   };
@@ -353,7 +364,7 @@ function bindCase(c) {
     $("#nBasis").textContent = t.basis || "";
     const d = Number(nDays.value);
     let pv = "—";
-    if (nDate.value && d > 0) { const { cal } = computeCase(byId(id), S.CAL); pv = fmt(noticeDue({ type: sel.value, notice: nDate.value, days: d }, byId(id).setup, cal)); }
+    if (nDate.value && d > 0) { const cal = calendarFor(byId(id).setup, S.CAL); pv = fmt(noticeDue({ type: sel.value, notice: nDate.value, days: d }, byId(id).setup, cal)); }
     $("#nPreview").textContent = pv;
   };
   sel.onchange = () => sync(true); nDate.oninput = () => sync(false); nDays.oninput = () => sync(false); sync(true);
@@ -375,7 +386,12 @@ function updateCase() {
   const t = today();
   let r, list, cal;
   try { ({ list, r, cal } = deadlines(c, S.CAL)); }
-  catch (e) { $("#warns").innerHTML = `<div class="warn"><b>計算錯誤</b><span>${esc(e.message)}</span></div>`; return; }
+  catch (e) {
+    const miss = e instanceof MissingDate;
+    $("#keys").innerHTML = ""; $("#dl").innerHTML = ""; $("#gantt").innerHTML = ""; $("#pay").innerHTML = "";
+    $("#warns").innerHTML = `<div class="warn"><b>${miss ? "缺少日期" : "計算錯誤"}</b><span>${esc(e.message)}${miss ? "：請在下方「排程參數」填入，期限才算得出來。" : ""}</span></div>`;
+    return;
+  }
   const B = id => r.byId[id];
   const amt = payAmounts(c.setup);
 

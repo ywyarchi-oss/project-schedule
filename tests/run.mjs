@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { Calendar, dayOf, isoOf } from "../web/js/calendar.js";
-import { compute } from "../web/js/engine.js";
+import { compute, requiredDates } from "../web/js/engine.js";
 import { validateCase } from "../web/js/validate.js";
 import { payAmounts, overdueRule, overdueAmount } from "../web/js/money.js";
 import { deadlines, upcoming, nextDeadline, noticeDue, submitAlerts } from "../web/js/reminders.js";
@@ -85,7 +85,7 @@ function compare(state, label) {
 }
 
 section("與原甘特圖比對（只避開週六日的舊算法）");
-const DEF = Object.fromEntries(CASE.params.map(p => [p.k, p.default]));
+const DEF = Object.fromEntries(CASE.params.map(p => [p.k, p.default])); DEF.sign = "2026-11-02"; delete DEF.award;
 compare(DEF, "預設參數");
 // 刻意挑末日落在週末、證照晚於決標等情況
 const fixed = [
@@ -111,7 +111,7 @@ for (let i = 0; i < 200; i++) {
 section("依契約模式（完整辦公日曆）");
 {
   const cal = new Calendar(CAL, { mode: "full" });
-  const r = compute(CASE, {}, cal);
+  const r = compute(CASE, { sign: "2026-11-02" }, cal);
   const g = id => r.byId[id];
   eq(isoOf(g("plan_submit").end), "2026-11-16", "服務實施計畫書提送期限");
   eq(isoOf(g("design").end), "2026-12-02", "規劃設計完成期限");
@@ -167,7 +167,7 @@ section("金額");
 section("到期提醒");
 {
   const today = dayOf("2026-12-11");
-  const doc = { setup: CASE, values: {}, done: {}, notices: [] };
+  const doc = { setup: CASE, values: { sign: "2026-11-02" }, done: {}, notices: [] };
   const up = upcoming(doc, CAL, today);
   const find = k => up.find(d => d.key === k);
   ok(find("plan_submit") && find("plan_submit").left === -25, "計畫書 11/16 到期，12/11 顯示逾期 25 天");
@@ -195,7 +195,7 @@ section("到期提醒");
 /* ---------- 7. 頁面繳交提醒（到期前 2 天起） ---------- */
 section("頁面繳交提醒");
 {
-  const base = { id: "a", setup: CASE, values: {}, notices: [], status: "active",
+  const base = { id: "a", setup: CASE, values: { sign: "2026-11-02" }, notices: [], status: "active",
     done: { "monthly_report@2026-11": "x", plan_submit: "x", design: "x", "monthly_report@2026-12": "x" } };
   // 第 1 次修正（預估）12/29：12/26 不提醒、12/27 起提醒、當天與逾期都提醒
   const keys = d => submitAlerts([base], CAL, dayOf(d), 2).map(x => x.d.key);
@@ -209,6 +209,25 @@ section("頁面繳交提醒");
   const closed = structuredClone(base); closed.status = "closed";
   eq(submitAlerts([closed], CAL, dayOf("2026-12-29"), 2).length, 0, "已結案不提醒");
   ok(keys("2026-12-27").length < keys("2026-12-27").length + 1 && submitAlerts([base], CAL, dayOf("2026-12-27"), 5).length >= keys("2026-12-27").length, "提前天數可調整");
+}
+
+/* ---------- 8. 簽約日、決標日 ---------- */
+section("簽約日、決標日");
+{
+  const cal = new Calendar(CAL, { mode: "full" });
+  eq(requiredDates(CASE).join(","), "sign", "大村鄉只用到簽約日");
+  let msg = ""; try { compute(CASE, {}, cal); } catch (e) { msg = e.message; }
+  eq(msg, "請先填「簽約日」", "沒填簽約日不會拿別的日期代替");
+  const c = structuredClone(CASE);
+  c.items.find(i => i.id === "design").start = { ref: "$award", offset: 1 };
+  eq(requiredDates(c).sort().join(","), "award,sign", "規劃設計改從決標日起算 → 決標日必填");
+  msg = ""; try { compute(c, { sign: "2026-11-02" }, cal); } catch (e) { msg = e.message; }
+  eq(msg, "請先填「決標日」", "沒填決標日會提示");
+  const r = compute(c, { sign: "2026-11-02", award: "2026-10-20" }, cal);
+  eq(isoOf(r.byId.design.end), "2026-11-19", "決標日 10/20 次日起 30 日 → 11/19");
+  eq(isoOf(r.byId.plan_submit.end), "2026-11-16", "計畫書仍從簽約日起算");
+  const bad = structuredClone(CASE); bad.params.find(p => p.k === "sign").default = "2026-11-02";
+  ok(validateCase(bad, CAL).errors.some(e => e.includes("不可有預設值")), "日期參數不可有預設值");
 }
 
 console.log(`\n結果：${pass} 項通過，${fail} 項失敗`);

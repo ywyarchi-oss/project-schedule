@@ -27,9 +27,17 @@
       "k": "sign",
       "label": "簽約日",
       "type": "date",
-      "default": "2026-11-02",
+      "default": null,
       "tag": "契約",
-      "hint": "規劃設計自簽約日次日起算"
+      "hint": "使用者填；規劃設計自簽約日次日起算"
+    },
+    {
+      "k": "award",
+      "label": "決標日",
+      "type": "date",
+      "default": null,
+      "tag": "契約",
+      "hint": "本契約沒有從決標日起算的期限，僅供紀錄"
     },
     {
       "k": "planDays",
