@@ -90,6 +90,7 @@ export function validateCase(c, calData) {
     if (!(typeof p.pct === "number")) E(`${w}：pct 必須是數字`); else pct += p.pct;
     chkPoint(p.at, w);
     (p.receive || []).forEach(L => chkLen(L, w));
+    if (p.group && !["design", "supervise"].includes(p.group)) E(`${w}：group 應為 design（規劃設計費）或 supervise（監造費）`);
   }
   if (c.pays?.length && Math.abs(pct - 100) > 0.001) W(`請款比例合計 ${pct}%，不是 100%（若有另案請款或不分期，請確認）`);
 

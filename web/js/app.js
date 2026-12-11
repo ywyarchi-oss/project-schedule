@@ -2,7 +2,7 @@
 import { fmt, isoOf, dayOf } from "./calendar.js";
 import { toRows, requiredDates, MissingDate } from "./engine.js";
 import { validateCase } from "./validate.js";
-import { payAmounts, overdueRule, stageAmounts, money } from "./money.js";
+import { fees, payAmounts, overdueRule, stageAmounts, money } from "./money.js";
 import { calendarFor, computeCase, deadlines, upcoming, nextDeadline, penaltyFor, noticeDue, todayDay, submitAlerts } from "./reminders.js";
 import { renderGantt } from "./gantt.js";
 import { createStore } from "./store.js";
@@ -69,7 +69,7 @@ function route(fromData) {
   if (!S.loaded) { $("#app").innerHTML = '<p class="muted">讀取資料中…</p>'; return; }
   const m = h.match(/^#\/case\/([^/]+)/);
   if (m) {
-    if (fromData && S.caseId === m[1] && document.activeElement?.closest?.("#params")) return updateCase(); // 正在改參數，不重畫輸入框
+    if (fromData && S.caseId === m[1] && document.activeElement?.closest?.("#params, #fees")) return updateCase(); // 正在改參數，不重畫輸入框
     return renderCase(m[1], fromData);
   }
   S.caseId = null;
@@ -209,7 +209,7 @@ function renderHome() {
       let nd = null; try { nd = nextDeadline(c, S.CAL, t); } catch {}
       h += `<tr class="click" data-go="${c.id}"><td data-l="案名"><b>${esc(c.setup.case.name)}</b></td><td data-l="甲方">${esc(c.setup.case.owner || "")}</td><td data-l="負責">${esc(c.owner || "—")}</td>
         <td data-l="下一個期限">${nd ? "<div>" + esc(nd.label) + `<div class="tmeta">${fmt(nd.due)} · ${leftText(nd.due - t)}</div></div>` : "—"}</td>
-        <td data-l="狀態">${(c.status || "active") === "active" ? "進行中" : "已結案"}</td><td data-l="服務費" class="r num">${money(c.setup.contract?.fee)}</td></tr>`;
+        <td data-l="狀態">${(c.status || "active") === "active" ? "進行中" : "已結案"}</td><td data-l="服務費" class="r num">${money(fees(c.setup, c.values).total)}</td></tr>`;
     }
     h += `</tbody></table></div>`;
   }
@@ -345,7 +345,7 @@ function renderCase(id, fromData) {
       <div class="basis"><span id="nBasis"></span> · 應交日 <b class="num" id="nPreview">—</b></div>
     </form>
     <div class="tablewrap" id="ntbl" style="margin-top:10px"></div></section>
-  <section class="card"><h2>排程參數</h2><div class="params" id="params"></div>
+  <section class="card"><h2>排程參數</h2><div class="params" id="fees" style="margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)"></div><div class="params" id="params"></div>
     <div class="row2" style="margin-top:12px">
       <label class="small muted" for="zoom">甘特圖比例</label>
       <select id="zoom"><option value="5">細（週）</option><option value="3" selected>標準</option><option value="1.6">總覽（全期）</option></select>
@@ -366,7 +366,26 @@ function renderCase(id, fromData) {
   updateCase();
 }
 
+function renderFees(c) {
+  const box = $("#fees"); if (!box) return;
+  const f = fees(c.setup, c.values);
+  const field = (k, label, v, def, show) => show ? `<div class="param"><label for="f-${k}"><span>${label}（元）</span><span class="chip c">契約</span></label>
+    <input id="f-${k}" type="number" min="0" step="1" inputmode="numeric" value="${v ?? ""}" placeholder="${def ?? ""}">
+    <div class="hint">${def != null ? `依契約試算 ${money(def)}` : "請填金額"}${v !== def && def != null && v != null ? "・已修改" : ""}</div></div>` : "";
+  box.innerHTML = field("feeDesign", "規劃設計費", f.design, f.defDesign, true) + field("feeSupervise", "監造費", f.supervise, f.defSupervise, f.sShare > 0) +
+    `<div class="param"><label><span>服務費合計（元）</span></label><div class="num" id="feeTotal" style="font-size:16px;padding:6px 0">${money(f.total)}</div><div class="hint">請款金額、違約金依此計算</div></div>`;
+  box.querySelectorAll("input").forEach(i => i.addEventListener("input", ev => {
+    const cur = byId(S.caseId); cur.values = cur.values || {};
+    const k = ev.target.id.slice(2);
+    if (ev.target.value === "") delete cur.values[k]; else cur.values[k] = Math.max(0, Math.round(Number(ev.target.value)));
+    $("#feeTotal").textContent = money(fees(cur.setup, cur.values).total);
+    updateCase();
+    clearTimeout(S.pt); S.pt = setTimeout(() => save(byId(S.caseId)), 700);
+  }));
+}
+
 function renderParams(c) {
+  renderFees(c);
   const box = $("#params"); box.innerHTML = "";
   for (const f of c.setup.params) {
     const v = (c.values || {})[f.k] ?? f.default ?? "";
@@ -440,7 +459,7 @@ function updateCase() {
     return;
   }
   const B = id => r.byId[id];
-  const amt = payAmounts(c.setup);
+  const amt = payAmounts(c.setup, c.values);
 
   // 關鍵日期
   const keys = r.items.filter(i => i.kind === "milestone").map(i => {
@@ -458,7 +477,7 @@ function updateCase() {
   }
   if (r.missingYears.length) w.push(`<div class="warn note"><b>辦公日曆</b><span>尚未匯入 ${r.missingYears.join("、")} 年的政府辦公日曆，這些年份只避開週六、日。</span></div>`);
   for (const it of r.items) if (it.riskIf && r.params[it.riskIf.param] > it.riskIf.gt) w.push(`<div class="warn"><b>時程風險</b><span>${esc(it.name)}預估 ${r.params[it.riskIf.param]} 天，超過 ${it.riskIf.gt} 天。${esc(it.basis || "")}</span></div>`);
-  const od = overdueRule(c.setup);
+  const od = overdueRule(c.setup, c.values);
   if (od) w.push(`<div class="warn info"><b>違約金</b><span>逾期每日 <b class="num">${money(od.perDay)}</b> 元；上限 ${Object.entries(od.caps).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、")} 元。</span></div>`);
   $("#warns").innerHTML = w.join("");
 
@@ -511,8 +530,8 @@ function updateCase() {
       <td class="num nowrap">${fmt(x.date)}${x.monthly ? " 起每月" : ""}</td><td class="num nowrap">${x.monthly ? "—" : fmt(x.receiveDate)}</td>
       <td class="nowrap"><input type="date" class="doneDate" data-key="${k}" value="${esc(dn || "")}"></td><td class="tbasis">${esc(x.basis || "")}</td></tr>`;
   });
-  const fee = c.setup.contract?.fee;
-  p += `<tr><td colspan="3"><b>合計</b></td><td class="r num"><b>${money(fee)}</b></td><td colspan="4" class="tbasis">${Object.entries(stageAmounts(c.setup) || {}).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、")}</td></tr>`;
+  const fe = fees(c.setup, c.values);
+  p += `<tr><td colspan="3"><b>合計</b></td><td class="r num"><b>${money(fe.total)}</b></td><td colspan="4" class="tbasis">規劃設計費 ${money(fe.design)}、監造費 ${money(fe.supervise)}（${Object.entries(stageAmounts(c.setup, c.values) || {}).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、")}）</td></tr>`;
   $("#pay").innerHTML = p + "</tbody></table>";
   $("#pay").querySelectorAll(".doneDate").forEach(i => i.onchange = () => markDone(c.id, i.dataset.key, i.value));
 

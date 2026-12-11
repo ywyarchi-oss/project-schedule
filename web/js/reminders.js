@@ -51,7 +51,7 @@ export function penaltyFor(doc, d, today) {
   if (late <= 0 || d.done || !d.penalty) return null;
   const p = doc.setup.penalties?.[d.penalty];
   if (!p) return null;
-  if (p.type === "dailyRate") return { amount: overdueAmount(doc.setup, late, d.stages), text: `每日 ${p.rate}%` };
+  if (p.type === "dailyRate") return { amount: overdueAmount(doc.setup, late, d.stages, doc.values || {}), text: `每日 ${p.rate}%` };
   if (p.type === "doc") return { amount: p.perTime, text: `每次 ${p.perTime.toLocaleString("en-US")} 元，催告後每日 ${(p.afterNoticePerDay || 0).toLocaleString("en-US")} 元` };
   return null;
 }

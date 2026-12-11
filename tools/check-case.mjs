@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Calendar, fmt } from "../web/js/calendar.js";
 import { compute, requiredDates } from "../web/js/engine.js";
 import { validateCase } from "../web/js/validate.js";
-import { stageAmounts, payAmounts, overdueRule, money } from "../web/js/money.js";
+import { fees, stageAmounts, payAmounts, overdueRule, money } from "../web/js/money.js";
 
 const STAGE = { study: "可行性研究", plan: "規劃", design: "設計", supervise: "監造", other: "其他" };
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -54,7 +54,8 @@ if (r.notes.length) {
 const amt = payAmounts(c), st = stageAmounts(c);
 L.push("## 請款", "| 期別 | 條件 | 比例 | 金額（元） | 預估請款 | 預估入帳 |", "|---|---|---|---|---|---|");
 r.pays.forEach((p, i) => L.push(`| ${p.name} | ${p.cond} | ${p.pct}% | ${money(amt[i])} | ${fmt(p.date)}${p.monthly ? " 起每月" : ""} | ${p.monthly ? "—" : fmt(p.receiveDate)} |`));
-if (!(c.contract?.fee > 0)) L.push("", "服務費（contract.fee）未填，金額無法計算。");
+if (!(c.contract?.fee > 0)) L.push("", "服務費（contract.fee）未填，金額無法計算（使用者可在系統案件頁填規劃設計費、監造費）。");
+else { const f = fees(c); L.push("", `規劃設計費 ${money(f.design)}、監造費 ${money(f.supervise)}（依階段比率試算，使用者可在系統修改）`); }
 L.push("");
 
 L.push("## 違約金");

@@ -8,7 +8,7 @@ import { Calendar, dayOf, isoOf } from "../web/js/calendar.js";
 import { compute, requiredDates } from "../web/js/engine.js";
 import { validateCase } from "../web/js/validate.js";
 import { toTrash, restore, daysLeft, expired, isTrashed } from "../web/js/trash.js";
-import { payAmounts, overdueRule, overdueAmount } from "../web/js/money.js";
+import { fees, payAmounts, overdueRule, overdueAmount, stageAmounts } from "../web/js/money.js";
 import { deadlines, upcoming, nextDeadline, noticeDue, submitAlerts } from "../web/js/reminders.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -261,6 +261,25 @@ section("起算日：「日起」含當天、「次日起」不含");
   eq(end({ ref: "$sign", offset: 1 }, { n: 5, unit: "work" }, "2026-12-01"), "2026-12-08", "通知次日起 5 工作天 → 12/08");
   const r = compute(CASE, { sign: "2026-11-02" }, cal);
   eq(isoOf(r.byId.cert.start), isoOf(r.byId.approve.date + 1), "大村鄉技師簽證：核定次日通知，通知日算第 1 天");
+}
+
+/* ---------- 11. 規劃設計費、監造費可修改 ---------- */
+section("規劃設計費、監造費");
+{
+  const f0 = fees(CASE);
+  eq([f0.design, f0.supervise, f0.total].join(","), "1905189,1558791,3463980", "預設依階段比率：規劃設計 55%、監造 45%");
+  const v = { feeDesign: 2000000, feeSupervise: 1500000 };
+  eq(fees(CASE, v).total, 3500000, "合計＝規劃設計費＋監造費");
+  eq(payAmounts(CASE, v).join(","), "600000,600000,800000,1500000", "第 1、2 期＝規劃設計費 30%，尾款 40%，監造費 100%");
+  const st = stageAmounts(CASE, v);
+  eq([st.plan, st.design, st.supervise].join(","), "363636,1636364,1500000", "規劃設計費依 10:45 分給規劃、設計");
+  const o = overdueRule(CASE, v);
+  eq(o.perDay, 3500, "每日違約金＝合計 × 0.1%");
+  eq([o.caps.plan, o.caps.design, o.caps.supervise].join(","), "72727,327273,300000", "各階段上限 20%");
+  eq(payAmounts(CASE, { feeDesign: 2000000 }).at(-1), 1558791, "只改規劃設計費，監造費維持契約試算");
+  eq(fees(CASE, { feeDesign: "" }).design, 1905189, "清空欄位 → 回到契約試算");
+  const doc = { setup: CASE, values: { sign: "2026-11-02", feeDesign: 2000000, feeSupervise: 1500000 }, done: {}, notices: [] };
+  eq(upcoming(doc, CAL, dayOf("2026-12-11")).find(d => d.key === "design").penaltyNow.amount, 9 * 3500, "提醒的違約金試算用修改後金額");
 }
 
 console.log(`\n結果：${pass} 項通過，${fail} 項失敗`);
