@@ -31,6 +31,7 @@ const byId = id => S.cases.find(c => c.id === id);
 async function boot() {
   S.CAL = await (await fetch("data/calendar/tw-gov.json")).json();
   S.store = await createStore();
+  if (S.store.ready) S.store.ready.catch(e => { S.fatal = true; showError({ message: "無法連到 Firebase（" + e.message + "）。請檢查網路後重新整理頁面" }); });
   S.store.onAuth((u, err) => {
     S.user = u;
     if (err) toast(err);
@@ -58,6 +59,7 @@ function renderWho() {
 
 /* ---------------- 路由 ---------------- */
 function route(fromData) {
+  if (S.fatal) return;
   const h = location.hash || "#/";
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", h === "#/" ? a.dataset.r === "home" : h.startsWith("#/" + a.dataset.r)));
   if (!S.user) return renderLogin();
