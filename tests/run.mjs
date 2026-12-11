@@ -248,5 +248,20 @@ section("垃圾桶");
   ok(submitAlerts([restore(ta)], CAL, dayOf("2026-12-11"), 2).length > 0, "還原後恢復提醒");
 }
 
+/* ---------- 10. 起算日當天算不算 ---------- */
+section("起算日：「日起」含當天、「次日起」不含");
+{
+  const cal = new Calendar(CAL, { mode: "full" });
+  const mk = (start, L) => ({ format: "schedule-case/1", case: { name: "t" }, params: [{ k: "sign", type: "date", default: null }],
+    items: [{ id: "x", name: "x", kind: "task", start, length: L }] });
+  const end = (start, L, sign) => isoOf(compute(mk(start, L), { sign }, cal).byId.x.end);
+  eq(end({ ref: "$sign" }, { n: 14 }, "2026-12-01"), "2026-12-14", "簽約日起 14 日：12/01 起算 → 12/14");
+  eq(end({ ref: "$sign", offset: 1 }, { n: 14 }, "2026-12-01"), "2026-12-15", "簽約日次日起 14 日 → 12/15");
+  eq(end({ ref: "$sign" }, { n: 5, unit: "work" }, "2026-12-01"), "2026-12-07", "通知日（週二）起 5 工作天：當天算 → 12/07");
+  eq(end({ ref: "$sign", offset: 1 }, { n: 5, unit: "work" }, "2026-12-01"), "2026-12-08", "通知次日起 5 工作天 → 12/08");
+  const r = compute(CASE, { sign: "2026-11-02" }, cal);
+  eq(isoOf(r.byId.cert.start), isoOf(r.byId.approve.date + 1), "大村鄉技師簽證：核定次日通知，通知日算第 1 天");
+}
+
 console.log(`\n結果：${pass} 項通過，${fail} 項失敗`);
 process.exit(fail ? 1 : 0);

@@ -309,7 +309,7 @@
       "kind": "task",
       "start": {
         "ref": "approve",
-        "offset": 2
+        "offset": 1
       },
       "length": {
         "n": 5,
@@ -317,7 +317,7 @@
       },
       "counts": true,
       "stage": "design",
-      "basis": "第 8 條第 15 款：甲方通知日起 5 工作天（假設核定次日通知，始日不算入）",
+      "basis": "第 8 條第 15 款：甲方通知日起 5 工作天（通知日當天算第 1 天；假設預算書圖核定次日通知）",
       "remind": true
     },
     {
