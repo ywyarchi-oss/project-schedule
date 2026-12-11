@@ -1,0 +1,7 @@
+{
+  "name": "project-schedule",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node tests/run.mjs" },
+  "devDependencies": { "jsdom": "^25.0.0" }
+}

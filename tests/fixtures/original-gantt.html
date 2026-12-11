@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大村鄉農業剩餘資材加工場規劃設計監造甘特圖</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f3f4f1;
+  --surface:#ffffff;
+  --ink:#1c2321;
+  --muted:#5d6864;
+  --line:#dce0da;
+  --accent:#1f6b66;
+  --accent-soft:#d6e9e6;
+  --owner:#a97c22;
+  --owner-soft:#f4e8cd;
+  --pay:#2e7a3a;
+  --risk:#b23a2d;
+  --risk-soft:#f6dcd7;
+  --font-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+  --font-num:"IBM Plex Mono",ui-monospace,"SFMono-Regular",monospace;
+  --left:330px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#131816; --surface:#1b211f; --ink:#e6ebe8; --muted:#98a49f; --line:#2d3532;
+    --accent:#4caea5; --accent-soft:#1d3835; --owner:#d6aa52; --owner-soft:#382f1d;
+    --pay:#6bbf78; --risk:#e2705f; --risk-soft:#3b221e; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#131816; --surface:#1b211f; --ink:#e6ebe8; --muted:#98a49f; --line:#2d3532;
+  --accent:#4caea5; --accent-soft:#1d3835; --owner:#d6aa52; --owner-soft:#382f1d;
+  --pay:#6bbf78; --risk:#e2705f; --risk-soft:#3b221e; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:14px;line-height:1.55}
+.wrap{max-width:1400px;margin:0 auto;padding:24px 20px 48px;display:flex;flex-direction:column;gap:20px}
+h1{font-size:22px;margin:0;font-weight:700;text-wrap:balance}
+h2{font-size:16px;margin:0 0 10px;font-weight:700}
+.sub{color:var(--muted);margin:4px 0 0}
+.num{font-family:var(--font-num);font-variant-numeric:tabular-nums}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px}
+
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.key{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;border-left:4px solid var(--accent)}
+.key.pay{border-left-color:var(--pay)}
+.key.risk{border-left-color:var(--risk)}
+.key .k{color:var(--muted);font-size:12px}
+.key .v{font-family:var(--font-num);font-size:17px;font-weight:500}
+.key .d{font-size:12px;color:var(--muted)}
+
+.warns{display:flex;flex-direction:column;gap:6px}
+.warn{display:flex;gap:8px;align-items:flex-start;padding:8px 12px;border-radius:6px;background:var(--risk-soft);border:1px solid var(--risk)}
+.warn.info{background:var(--accent-soft);border-color:var(--accent)}
+.warn b{white-space:nowrap}
+
+.params{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px 14px}
+.param label{display:flex;justify-content:space-between;gap:6px;font-size:12px;color:var(--muted);margin-bottom:3px}
+.param input{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);font-family:var(--font-num);font-size:14px}
+.param input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.param .hint{font-size:11px;color:var(--muted);margin-top:2px}
+.chip{font-size:11px;padding:0 6px;border-radius:9px;border:1px solid currentColor;white-space:nowrap}
+.chip.c{color:var(--accent)} .chip.a{color:var(--owner)} .chip.q{color:var(--risk)}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+button,select{font-family:var(--font-body);font-size:13px;padding:6px 12px;border-radius:5px;border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.status{font-size:12px;color:var(--muted)}
+
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted);margin-bottom:10px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:18px;height:10px;border-radius:2px;display:inline-block}
+.sw.b{background:var(--accent)} .sw.o{background:var(--owner-soft);border:1px dashed var(--owner)}
+.sw.l{background:var(--accent-soft);border:1px solid var(--accent)}
+.sw.r{background:var(--accent);outline:2px solid var(--risk)}
+.dm{width:9px;height:9px;transform:rotate(45deg);display:inline-block;background:var(--ink)}
+.dm.p{background:var(--pay)}
+
+.gwrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.grid{position:relative}
+.row{display:flex;border-bottom:1px solid var(--line);min-height:42px;position:relative;z-index:1}
+.row:last-child{border-bottom:0}
+.left{position:sticky;left:0;z-index:3;width:var(--left);flex:none;background:var(--surface);border-right:1px solid var(--line);padding:6px 10px}
+.track{position:relative;flex:none}
+.row.head{min-height:34px;position:sticky;top:0;z-index:4;background:var(--surface)}
+.row.head .left{font-size:12px;color:var(--muted);display:flex;align-items:center}
+.mlabel{position:absolute;top:8px;font-size:11px;color:var(--muted);font-family:var(--font-num);padding-left:4px;white-space:nowrap}
+.row.phase{min-height:30px;background:var(--bg)}
+.row.phase .left{background:var(--bg);font-weight:700;font-size:13px;display:flex;align-items:center}
+.tname{font-size:13px;font-weight:500;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tag{font-size:10.5px;padding:0 5px;border-radius:3px;background:var(--accent-soft);color:var(--accent)}
+.tag.o{background:var(--owner-soft);color:var(--owner)}
+.tmeta{font-size:11.5px;color:var(--muted);font-family:var(--font-num)}
+.tbasis{font-size:11px;color:var(--muted)}
+.overlay{position:absolute;top:0;bottom:0;pointer-events:none;z-index:0}
+.mline{position:absolute;top:0;bottom:0;border-left:1px solid var(--line)}
+.today{position:absolute;top:0;bottom:0;border-left:2px solid var(--risk);opacity:.7}
+.bar{position:absolute;top:12px;height:18px;border-radius:3px;background:var(--accent);color:#fff;font-size:11px;line-height:18px;padding:0 6px;white-space:nowrap;overflow:hidden}
+.bar.o{background:var(--owner-soft);border:1px dashed var(--owner);color:var(--ink);line-height:16px}
+.bar.risk{outline:2px solid var(--risk);outline-offset:1px}
+.bar.light{background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent);line-height:16px}
+.blabel{position:absolute;top:12px;font-size:11px;line-height:18px;color:var(--muted);white-space:nowrap}
+.ms{position:absolute;top:15px;width:12px;height:12px;transform:rotate(45deg);background:var(--ink)}
+.ms.p{background:var(--pay)}
+.tick{position:absolute;top:16px;width:9px;height:9px;border-radius:50%;background:var(--accent);border:2px solid var(--surface)}
+
+.tracker{margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.tracker h3{font-size:14px;margin:0 0 2px;font-weight:700;display:flex;gap:8px;align-items:center}
+.tracker .lead{font-size:12px;color:var(--muted);margin:0 0 10px}
+.nform{display:grid;grid-template-columns:minmax(180px,1.3fr) minmax(160px,1.2fr) minmax(140px,.9fr) minmax(110px,.6fr) auto;gap:8px 10px;align-items:end}
+.nform label{display:block;font-size:12px;color:var(--muted);margin-bottom:3px}
+.nform input,.nform select{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);font-size:14px}
+.nform input{font-family:var(--font-num)}
+.nform .basis{grid-column:1/-1;font-size:11.5px;color:var(--muted);margin-top:-2px}
+.nform .preview{font-family:var(--font-num);color:var(--ink)}
+@media (max-width:820px){.nform{grid-template-columns:1fr 1fr}}
+#ntbl{margin-top:10px}
+#ntbl td{vertical-align:middle}
+#ntbl .due{font-family:var(--font-num);white-space:nowrap}
+.left-ok{color:var(--muted)}
+.left-soon{color:var(--owner);font-weight:700}
+.left-late{color:var(--risk);font-weight:700}
+.left-done{color:var(--pay)}
+#ntbl tr.late td{background:var(--risk-soft)}
+#ntbl tr.done td{opacity:.65}
+.mini{font-size:12px;padding:3px 8px}
+.mini.del{color:var(--risk)}
+.chk{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer;white-space:nowrap}
+.empty{font-size:12.5px;color:var(--muted);padding:10px 0}
+
+table{border-collapse:collapse;width:100%;font-size:13px}
+.tablewrap{overflow-x:auto}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);font-weight:500}
+td.r,th.r{text-align:right}
+ul.notes{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;max-width:900px}
+@media (max-width:640px){
+  :root{--left:200px}
+  .tbasis{display:none}
+}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>大村鄉農業剩餘資材加工場工程 規劃設計監造工項甘特圖</h1>
+    <p class="sub">乙方（受託人）· 甲方：彰化縣大村鄉公所 · 依「公共工程技術服務契約（115.4.23 版）」排定。標「契約」的期限照條文；標「假設」的請依實際狀況修改，圖會即時重算。</p>
+  </header>
+
+  <section class="keys" id="keys" aria-label="關鍵日期"></section>
+  <section class="warns" id="warns" aria-label="時程警示"></section>
+
+  <section class="card" aria-label="排程參數">
+    <h2>排程參數</h2>
+    <div class="params" id="params"></div>
+    <div class="toolbar">
+      <label for="zoom" class="status">顯示比例</label>
+      <select id="zoom">
+        <option value="5">細（週）</option>
+        <option value="3" selected>標準</option>
+        <option value="1.6">總覽（全期）</option>
+      </select>
+      <button id="reset" type="button">還原預設值</button>
+      <button id="copy" type="button" class="primary">複製工項表（可貼到 Excel）</button>
+      <span class="status" id="copyStatus" role="status"></span>
+    </div>
+
+    <div class="tracker" aria-label="修正通知追蹤">
+      <h3>修正通知追蹤 <span class="chip c">契約</span></h3>
+      <p class="lead">收到甲方要求修改的通知時記在這裡，自動算出應交日（通知送達次日起算，末日遇週六、日順延）。記錄會同步到甘特圖最下方與上方警示。同一待改善項目不計入履約期限的限期改正，以 1 次為原則（第 7 條第 1 款（四））。</p>
+      <form class="nform" id="nform" autocomplete="off">
+        <div><label for="nItem">送審資料</label><select id="nItem"></select></div>
+        <div><label for="nLabel">說明／甲方文號（選填）</label><input id="nLabel" type="text" maxlength="80" placeholder="例：大鄉建字第 115xxxx 號"></div>
+        <div><label for="nDate">通知送達日</label><input id="nDate" type="date" required></div>
+        <div><label for="nDays">修正期限（日）</label><input id="nDays" type="number" min="1" step="1" inputmode="numeric" required></div>
+        <div><button type="submit" class="primary" id="nAdd">新增</button></div>
+        <div class="basis"><span id="nBasis"></span> · 應交日 <span class="preview" id="nPreview">—</span></div>
+      </form>
+      <div class="tablewrap"><table id="ntbl"></table></div>
+      <span class="status" id="nStatus" role="status"></span>
+    </div>
+  </section>
+
+  <section aria-label="甘特圖">
+    <div class="legend">
+      <span><i class="sw b"></i>乙方工作</span>
+      <span><i class="sw l"></i>乙方持續性／視需要</span>
+      <span><i class="sw o"></i>甲方審查／外部機關</span>
+      <span><i class="sw r"></i>時程衝突風險</span>
+      <span><i class="dm"></i>里程碑</span>
+      <span><i class="dm p"></i>請款節點</span>
+      <span><i class="tick" style="position:static;display:inline-block"></i>月報期限（每月 5 日前）</span>
+    </div>
+    <div class="gwrap"><div class="grid" id="grid"></div></div>
+  </section>
+
+  <section class="card" aria-label="請款時程">
+    <h2>請款時程（第 5 條附件 1 建築工程適用）</h2>
+    <div class="tablewrap"><table id="pay"></table></div>
+  </section>
+
+  <section class="card" aria-label="假設與說明">
+    <h2>排程假設與說明</h2>
+    <ul class="notes">
+      <li>天數一律以日曆天計（第 7 條第 2 款勾選日曆天）。期限末日遇星期六、日順延至次一上班日（第 7 條第 5 款（二）），國定假日未納入，請自行留意。</li>
+      <li>服務實施計畫書是自<b>甲方通知指定之日</b>起 14 日（第 8 條第 1 款），這裡假設指定日＝簽約日且當日算入（第 7 條第 5 款（一））。甲方審查 10 日，有修正意見時乙方 7 個日曆天內改正。</li>
+      <li>規劃設計是自<b>簽約日次日</b>起 30 日內完成（第 7 條第 1 款（一）1.），包含規劃、基本設計、細部設計、預算書圖及招標文件。契約未訂分段進度，圖中以一條 30 日工項表示，建議在服務實施計畫書的「工作預定進度表」自行切分。</li>
+      <li>甲方審查各階段書面資料 20 日（第 8 條第 1 款），乙方每次修正 7 日曆天（第 7 條第 1 款（一）1.，未依時限完成視同逾期），修正後由甲方複審核定，複審也以 20 日估算。</li>
+      <li>依第 7 條第 1 款（四），證照取得及甲方審核時間不計入乙方履約期限。開工日取「決標＋訂約準備」與「證照取得」兩者中較晚的一天。</li>
+      <li>技師簽證執行計畫：甲方通知日起 5 工作天（第 8 條第 15 款，未載明者為 5 工作天），以約 7 日曆天、預算書圖核定次日通知估算。監造計畫提送時點契約未訂，以決標後、開工前估算。</li>
+      <li>竣工圖表、工程結算明細表須於承造人申請完工之日起 7 日內送甲方（附件 1（三）9.）。使用執照申請以竣工後 45 日估算。</li>
+      <li>保險期間自簽約日起至工程驗收合格之日止（預估工程完工延長 3 個月，第 10 條），有延期者比照順延。</li>
+      <li>預估入帳日：審核 15 工作天加付款 15 工作天（約 42 日曆天）；涉及補助款者付款期限 30 工作天（第 5 條第 17 款），實際可能更晚。</li>
+      <li>施工中若有變更設計：接獲通知 10 日內提出契約變更文件（第 15 條第 1 款），變更設計預算書圖依甲方規定期限（附件 1（三）10.）。事先無法排定，所以沒有畫進圖裡。</li>
+      <li>勞工名冊、投保資料及切結書的提送天數（第 8 條第 13 款（三））契約空白，未畫進圖裡，請向甲方確認。</li>
+      <li>服務費依建造費用百分比法計算，但費率與建造費用在契約中皆為空白，請在參數填入服務費總額，請款表才會顯示金額。</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+(function(){
+  var DEF={sign:"2026-11-02",planRev:10,review:20,fix:7,rounds:1,permit:90,bid:60,toStart:21,build:240,accept:60,lic:45,final:60,fee:0};
+  var FIELDS=[
+    {k:"sign",label:"簽約日",type:"date",src:"c",hint:"規劃設計自簽約日次日起算"},
+    {k:"planRev",label:"甲方審查服務實施計畫書",src:"c",hint:"第 8 條第 1 款：10 日"},
+    {k:"review",label:"甲方每階段審查",src:"c",hint:"第 8 條第 1 款：20 日"},
+    {k:"fix",label:"乙方每次修正",src:"c",hint:"第 7 條一（一）1.：7 日曆天"},
+    {k:"rounds",label:"修正回合數",src:"a",hint:"每回合＝甲方審查＋乙方修正"},
+    {k:"permit",label:"農業設施容許、建照及各項送審",src:"a",hint:"不計入履約期限"},
+    {k:"bid",label:"預算書圖核定至工程決標",src:"a",hint:"協辦招標、釋疑、開標、審標"},
+    {k:"toStart",label:"決標至開工",src:"a",hint:"施工廠商訂約及開工準備"},
+    {k:"build",label:"工程施工工期",src:"a",hint:"依日後工程契約"},
+    {k:"accept",label:"竣工至驗收合格",src:"a",hint:"初驗、驗收、複驗"},
+    {k:"lic",label:"竣工至取得使用執照",src:"a",hint:"尾款條件之一"},
+    {k:"final",label:"驗收至結（決）算辦結",src:"a",hint:"尾款條件之一"},
+    {k:"fee",label:"服務費總額（元）",src:"q",hint:"費率與建造費用契約空白"}
+  ];
+  var SRC={c:["契約","c"],a:["假設","a"],q:["待確認","q"]};
+  var KEY="dacun-gantt-v1";
+  var state={}, ppd=3, DAY=86400000;
+
+  /* 修正通知追蹤 */
+  var PRESETS=[
+    {k:"plan",n:"服務實施計畫書修正",d:7,b:"第 8 條第 1 款：甲方通知後 7 個日曆天內改正"},
+    {k:"design",n:"規劃設計成果修正",d:7,b:"第 7 條第 1 款（一）1.：通知次日起 7 日曆天，未完成視同逾期"},
+    {k:"stage",n:"各階段書面資料退回修正",d:"",b:"第 8 條第 1 款：依甲方給予之期限"},
+    {k:"code",n:"細目編碼正確率修正",d:"",b:"第 8 條第 16 款（十三）：依甲方給予之期限，逾期計違約金"},
+    {k:"change",n:"契約變更相關文件",d:10,b:"第 15 條第 1 款：接獲通知 10 日內"},
+    {k:"cdesign",n:"變更設計預算書圖",d:"",b:"附件 1（三）10.：依甲方規定期限，未完成視同逾期"},
+    {k:"defect",n:"審查／驗收瑕疵改正",d:"",b:"第 12 條第 4、6 款：依甲方限期"},
+    {k:"other",n:"其他",d:"",b:"依甲方通知所載期限"}
+  ];
+  function preset(k){ for(var i=0;i<PRESETS.length;i++) if(PRESETS[i].k===k) return PRESETS[i]; return PRESETS[PRESETS.length-1]; }
+  var NKEY="dacun-notices-v1", notices=[], nCol=null, nReadOnly=false;
+  function loadLocalNotices(){ try{ notices=JSON.parse(localStorage.getItem(NKEY)||"[]")||[]; }catch(e){ notices=[]; } }
+  function saveLocalNotices(){ try{ localStorage.setItem(NKEY,JSON.stringify(notices)); }catch(e){} }
+  function todayUTC(){ var n=new Date(); return Date.UTC(n.getFullYear(),n.getMonth(),n.getDate()); }
+  function isoOf(ms){ var d=new Date(ms); return d.getUTCFullYear()+"-"+pad(d.getUTCMonth()+1)+"-"+pad(d.getUTCDate()); }
+  /* 應交日：通知送達次日起算 N 日 → 通知日＋N；末日遇週六、日順延 */
+  function dueOf(n){ var t=parse(n.notice); var o=Math.max(1,int(n.days,1)); var due=t+o*DAY; for(var i=0;i<3;i++){ var w=new Date(due).getUTCDay(); if(w===0||w===6) due+=DAY; else break; } return due; }
+  function nName(n){ return (n.label?n.name+"（"+n.label+"）":n.name); }
+
+  function load(){
+    var saved=null;
+    try{ saved=JSON.parse(localStorage.getItem(KEY)||"null"); }catch(e){ saved=null; }
+    state=Object.assign({},DEF,saved||{});
+  }
+  function save(){ try{ localStorage.setItem(KEY,JSON.stringify(state)); }catch(e){} }
+
+  function parse(s){ var p=String(s).split("-").map(Number); if(p.length!==3||p.some(isNaN)) p=DEF.sign.split("-").map(Number); return Date.UTC(p[0],p[1]-1,p[2]); }
+  function pad(n){ return (n<10?"0":"")+n; }
+  var WD="日一二三四五六";
+  function full(ms){ var d=new Date(ms); return d.getUTCFullYear()+"/"+pad(d.getUTCMonth()+1)+"/"+pad(d.getUTCDate()); }
+  function fullW(ms){ return full(ms)+"（"+WD[new Date(ms).getUTCDay()]+"）"; }
+  function money(n){ return Math.round(n).toLocaleString("zh-TW"); }
+  function int(v,min){ var n=Math.round(Number(v)); if(!isFinite(n)) n=0; return Math.max(min,n); }
+  /* 末日遇週六、日順延（第 7 條第 5 款（二）） */
+  function roll(off,base){ var o=off; for(var i=0;i<3;i++){ var w=new Date(base+o*DAY).getUTCDay(); if(w===0||w===6) o++; else break; } return o; }
+
+  function compute(){
+    var p={}; for(var k in DEF){ p[k]= k==="sign"?state.sign : int(state[k], k==="rounds"?1:0); }
+    p.rounds=Math.min(p.rounds,6); p.fee=Math.max(0,p.fee);
+    var base=parse(p.sign), rows=[], pays=[];
+    function phase(n){ rows.push({phase:n}); }
+    function task(o){ rows.push(o); return o; }
+    function cycle(start){
+      var segs=[], cur=start;
+      for(var i=0;i<p.rounds;i++){
+        segs.push({s:cur,e:cur+p.review,o:true}); cur+=p.review;
+        segs.push({s:cur,e:cur+p.fix,o:false}); cur+=p.fix;
+      }
+      segs.push({s:cur,e:cur+p.review,o:true}); cur+=p.review;
+      return {segs:segs,end:cur};
+    }
+    function fives(s,e){
+      var out=[], sd=new Date(base+s*DAY), y=sd.getUTCFullYear(), m=sd.getUTCMonth();
+      for(var g=0;g<80;g++){ var t=(Date.UTC(y,m,5)-base)/DAY; if(t>=e) break; if(t>s) out.push(t); m++; if(m>11){m=0;y++;} }
+      return out;
+    }
+
+    phase("前置作業");
+    task({name:"簽約／保險起保",ms:0,basis:"履約起算日；第 10 條保險自簽約日起"});
+    var planDue=roll(13,base);
+    task({name:"服務實施計畫書提送",who:"乙方",s:0,e:planDue+1,basis:"第 8 條第 1 款：甲方通知指定之日起 14 日"});
+    task({name:"服務實施計畫書審查",who:"甲方",s:planDue+1,e:planDue+1+p.planRev,o:true,basis:"第 8 條第 1 款：10 日"});
+    task({name:"服務實施計畫書修正（如需）",who:"乙方",s:planDue+1+p.planRev,e:planDue+1+p.planRev+7,light:true,basis:"第 8 條第 1 款：7 個日曆天內改正"});
+
+    phase("規劃設計（30 日曆天）");
+    var desDue=roll(30,base);
+    task({name:"規劃、基本設計、細部設計、預算書圖",who:"乙方",s:1,e:desDue+1,basis:"第 7 條一（一）1.：簽約日次日起 30 日",risk:desDue>30});
+    task({name:"規劃設計成果提送",ms:desDue,basis:"逾期依第 13 條每日 0.1% 計違約金"});
+    var c1=cycle(desDue+1);
+    task({name:"審查及修正（"+p.rounds+" 回）",who:"雙方",segs:c1.segs,s:desDue+1,e:c1.end,basis:"第 8 條一、第 7 條一（一）1."});
+    var P=c1.end-1;
+    task({name:"預算書圖核定",ms:P,pay:true,basis:"請款第 1 期：規劃設計費 30%"});
+    pays.push({n:"第 1 期",cond:"預算書圖經甲方核定",pct:16.5,day:P,basis:"附件 1：(規劃 10%＋設計 45%)×30%",split:"(10%+45%)×30%"});
+
+    phase("證照及送審");
+    task({name:"技師簽證執行計畫",who:"乙方",s:P+1,e:P+8,basis:"第 8 條第 15 款：甲方通知日起 5 工作天"});
+    var permitEnd=P+1+Math.max(1,p.permit);
+    task({name:"農業設施容許使用、建造執照、水電消防等送審",who:"乙方",s:P+1,e:permitEnd,basis:"附件 1（二）3.；不計入履約期限"});
+    task({name:"證照取得",ms:permitEnd-1,basis:"送審完竣圖及執照送交甲方"});
+
+    phase("協辦招標及決標");
+    var bidEnd=P+1+Math.max(1,p.bid);
+    var bidRisk=p.bid>180;
+    task({name:"協辦招標、釋疑、開標、審標",who:"乙方",s:P+1,e:bidEnd,basis:"附件 1（二）4.",risk:bidRisk});
+    var BD=bidEnd-1;
+    task({name:"工程決標",ms:BD,basis:"第 12 條第 5 款：乙方完成後 6 個月"});
+    var P2=Math.max(BD,permitEnd-1);
+    task({name:"取得建照＋發包完成",ms:P2,pay:true,basis:"請款第 2 期：規劃設計費 30%"});
+    pays.push({n:"第 2 期",cond:"取得建照、工程發包完成",pct:16.5,day:P2,basis:"附件 1：(規劃 10%＋設計 45%)×30%"});
+    var S=Math.max(BD+1+p.toStart,permitEnd);
+    var permitLate=permitEnd>BD+1+p.toStart;
+    task({name:"施工廠商訂約及開工準備",who:"外部",s:BD+1,e:Math.max(BD+2,S),o:true,basis:"甲方與施工廠商"});
+    task({name:"監造計畫提報",who:"乙方",s:BD+1,e:Math.max(BD+2,S),basis:"第 8 條第 16 款（十一）：預算 150 萬以上應提報"});
+    task({name:"工程開工",ms:S,basis:"監造自甲方書面通知指定之日起"});
+
+    phase("監造");
+    var C=S+Math.max(1,p.build);
+    var A=C-1+Math.max(1,p.accept);
+    task({name:"會同申報開工；審查施工、品質計畫及施工圖",who:"乙方",s:S,e:S+30,basis:"附件 1（三）1.（3）、2.（1）"});
+    task({name:"駐地監造（至甲方確認竣工日）",who:"乙方",s:S,e:C,basis:"第 7 條第 1 款（二）；未到工地每人每日 2,500 元"});
+    task({name:"停留點查驗、勘驗申報、材料抽驗、估驗審查",who:"乙方",s:S,e:C,light:true,basis:"第 9 條第 6、7 款；估驗審查 7 工作天"});
+    task({name:"監工日報、工程月報（每月 5 日前）",who:"乙方",ticks:fives(S,C),s:S,e:C,basis:"附件 1（三）6."});
+    task({name:"工程竣工",ms:C-1,basis:"施工工期屆滿"});
+
+    phase("竣工、驗收及結算");
+    task({name:"竣工圖表、工程結算明細表",who:"乙方",s:C,e:C+7,basis:"附件 1（三）9.：申請完工之日起 7 日內"});
+    var L=C-1+Math.max(1,p.lic);
+    task({name:"會同申請使用執照",who:"乙方",s:C,e:L+1,basis:"附件 1（三）2.（3）"});
+    task({name:"初驗、驗收、複驗協驗",who:"乙方",s:C,e:A+1,basis:"第 9 條第 6 款：未到場每人次 2,500 元"});
+    task({name:"驗收合格",ms:A,basis:"監造服務至此（第 7 條第 1 款（二））"});
+    var F=A+Math.max(1,p.final);
+    task({name:"工程結（決）算辦理",who:"甲方",s:A+1,e:F+1,o:true,basis:"非乙方可控制"});
+    var FP=Math.max(F,L);
+    task({name:"結算辦結＋取得使照，請領尾款",ms:FP,pay:true,basis:"請款第 3 期：規劃設計費 40%"});
+    pays.push({n:"第 3 期（尾款）",cond:"工程驗收辦結（決）算、取得使用執照、無乙方應辦事項",pct:22,day:FP,basis:"附件 1：(規劃 10%＋設計 45%)×40%"});
+    pays.push({n:"監造費",cond:"附件 1 第二點：每月請款 1 次（監造服務費×當月進度）；第三期表又列「監造 45%」，給付方式待確認",pct:45,day:S,monthly:true,basis:"附件 1 第二點"});
+
+    phase("全程義務");
+    var ins=A+1+90;
+    task({name:"工作月報（每月 5 日前）",who:"乙方",ticks:fives(0,A+1),s:0,e:A+1,basis:"第 8 條第 16 款（二）；逾期每次 1,000 元"});
+    task({name:"專業責任險、雇主意外責任險",who:"乙方",s:0,e:ins,light:true,basis:"第 10 條：至工程驗收合格（預估延長 3 個月）"});
+
+    var nMax=0, tOff=(todayUTC()-base)/DAY;
+    var list=notices.slice().sort(function(a,b){ return dueOf(a)-dueOf(b); });
+    if(list.length){
+      phase("修正通知追蹤");
+      list.forEach(function(n){
+        var s=Math.max(0,(parse(n.notice)-base)/DAY+1), e=Math.max(s+1,(dueOf(n)-base)/DAY+1);
+        nMax=Math.max(nMax,e);
+        var late=!n.submitted && e-1<tOff;
+        task({name:nName(n),who:"乙方",s:s,e:e,light:!!n.submitted,risk:late,
+          basis:(n.submitted?"已交 "+(n.submittedOn||"")+" · ":"")+"通知 "+n.notice+"，期限 "+n.days+" 日"});
+      });
+    }
+
+    return {nMax:nMax,p:p,base:base,rows:rows,pays:pays,planDue:planDue,desDue:desDue,P:P,P2:P2,BD:BD,S:S,C:C,A:A,F:F,FP:FP,L:L,ins:ins,bidRisk:bidRisk,permitLate:permitLate,permitEnd:permitEnd};
+  }
+
+  function el(tag,cls,html){ var e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
+  function esc(s){ return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
+
+  function renderParams(){
+    var box=document.getElementById("params"); box.innerHTML="";
+    FIELDS.forEach(function(f){
+      var w=el("div","param"), id="p-"+f.k, s=SRC[f.src];
+      var unit=f.type==="date"?"":(f.k==="fee"?"":(f.k==="rounds"?"（回）":"（日）"));
+      w.innerHTML='<label for="'+id+'"><span>'+esc(f.label)+unit+'</span><span class="chip '+s[1]+'">'+s[0]+'</span></label>'+
+        '<input id="'+id+'" type="'+(f.type||"number")+'" '+(f.type?"":'min="'+(f.k==="rounds"?1:0)+'" step="1" inputmode="numeric"')+' value="'+esc(state[f.k])+'">'+
+        '<div class="hint">'+esc(f.hint)+'</div>';
+      box.appendChild(w);
+      w.querySelector("input").addEventListener("input",function(ev){ state[f.k]=ev.target.value; save(); render(); });
+    });
+  }
+
+  function render(){
+    var r=compute(), base=r.base;
+    function dt(off){ return base+off*DAY; }
+    var now=new Date(), today=Date.UTC(now.getFullYear(),now.getMonth(),now.getDate()), toff=(today-base)/DAY;
+
+    /* 關鍵日期 */
+    var keys=[
+      ["服務實施計畫書提送期限",dt(r.planDue),"14 日"+(r.planDue>13?"；末日遇假日順延":""),toff>=0&&toff<=r.planDue?"risk":""],
+      ["規劃設計完成期限",dt(r.desDue),"簽約日次日起 30 日",""],
+      ["預算書圖核定（請款 30%）",dt(r.P),"約簽約後 "+(r.P+1)+" 天","pay"],
+      ["建照＋發包完成（請款 30%）",dt(r.P2),"約簽約後 "+(r.P2+1)+" 天","pay"],
+      ["工程開工",dt(r.S),"監造期開始",""],
+      ["驗收合格",dt(r.A),"監造責任結束",""],
+      ["結算＋使照（尾款 40%）",dt(r.FP),"全案約 "+Math.round((r.FP+1)/30.4)+" 個月","pay"]
+    ];
+    var kb=document.getElementById("keys"); kb.innerHTML="";
+    keys.forEach(function(k){ kb.appendChild(el("div","key"+(k[3]?" "+k[3]:""),'<div class="k">'+k[0]+'</div><div class="v">'+fullW(k[1])+'</div><div class="d">'+k[2]+'</div>')); });
+
+    /* 警示 */
+    var wb=document.getElementById("warns"); wb.innerHTML="";
+    var tms=todayUTC();
+    notices.filter(function(n){ return !n.submitted; }).sort(function(a,b){ return dueOf(a)-dueOf(b); }).forEach(function(n){
+      var left=Math.round((dueOf(n)-tms)/DAY);
+      if(left>3) return;
+      var head=left<0?"修正逾期":(left===0?"今天要交":"修正將到期");
+      var tail=left<0?"已逾期 "+(-left)+" 天，逾期違約金每日依契約價金總額 0.1% 計算（第 13 條）":(left===0?"今天就是期限":"還剩 "+left+" 天");
+      wb.appendChild(el("div","warn","<b>"+head+"</b><span>"+esc(nName(n))+"：應於 "+fullW(dueOf(n))+" 前交件，"+tail+"。</span>"));
+    });
+    if(toff>=0 && toff<=r.planDue){
+      var left=r.planDue-toff;
+      wb.appendChild(el("div","warn","<b>期限將至</b><span>服務實施計畫書若以簽約日為甲方指定日起算，提送期限是 "+fullW(dt(r.planDue))+"，"+(left===0?"<b>就是今天</b>":"還剩 "+left+" 天")+"。逾期每次 1,000 元，催告後仍未提送每日再計 1,000 元（第 13 條第 2 款）。若甲方另有書面通知指定日，請改以通知日重算。</span>"));
+    }
+    wb.appendChild(el("div","warn","<b>設計期極短</b><span>規劃、基本設計、細部設計到預算書圖全部要在 30 日內完成（"+full(dt(1))+"–"+full(dt(r.desDue))+"），契約又未訂分段進度。建議在服務實施計畫書的工作預定進度表中切分各階段，並儘早向甲方確認需求、地籍、鑽探等資料。</span>"));
+    if(r.bidRisk) wb.appendChild(el("div","warn","<b>招標逾 6 個月</b><span>預算書圖核定至決標預估 "+r.p.bid+" 天，超過 6 個月。依第 12 條第 5 款，非可歸責於乙方時，乙方得要求甲方終止契約並辦理結算。</span>"));
+    if(r.permitLate) wb.appendChild(el("div","warn","<b>開工受建照影響</b><span>證照預估在 "+full(dt(r.permitEnd-1))+" 取得，晚於決標後的預定開工日，因此開工順延到證照取得之後，第 2 期款也跟著延後。</span>"));
+    var months=(r.C-r.S)/30.4, sup=r.p.fee*0.45;
+    wb.appendChild(el("div","warn info","<b>監造成本</b><span>駐地監造期約 <span class='num'>"+months.toFixed(1)+"</span> 個月（開工至竣工），監造服務費"+(r.p.fee>0?"約 <span class='num'>"+money(sup)+"</span> 元（總額 45%），平均每月 <span class='num'>"+money(months>0?sup/months:0)+"</span> 元":"為總額 45%")+"。契約的監造人力表空白，延長監造期的計費公式（第 4 條第 9 款甲、乙、丙）也都沒有勾選，工期一旦延長，這筆費用不會自動增加。</span>"));
+
+    /* 甘特圖 */
+    var last=Math.max(r.FP,r.ins,r.nMax)+20, tw=Math.ceil(last*ppd)+220;
+    var grid=document.getElementById("grid"); grid.innerHTML="";
+    var leftW=getComputedStyle(document.documentElement).getPropertyValue("--left").trim()||"330px";
+    grid.style.width="calc("+leftW+" + "+tw+"px)";
+
+    var ov=el("div","overlay"); ov.style.left=leftW; ov.style.width=tw+"px";
+    var head=el("div","row head"); head.appendChild(el("div","left","工項 · 期間 · 契約依據"));
+    var ht=el("div","track"); ht.style.width=tw+"px"; head.appendChild(ht);
+    var d0=new Date(base), y=d0.getUTCFullYear(), m=d0.getUTCMonth();
+    for(var i=0;i<60;i++){
+      var ms=Date.UTC(y,m,1), off=(ms-base)/DAY; if(off>last) break;
+      var x=Math.max(0,off)*ppd;
+      var ln=el("div","mline"); ln.style.left=x+"px"; ov.appendChild(ln);
+      var lab=el("div","mlabel",(m===0||i===0)?(y+"/"+pad(m+1)):pad(m+1)+"月"); lab.style.left=x+"px";
+      if(ppd<2 && i>0 && m%2===1) lab.textContent="";
+      ht.appendChild(lab);
+      m++; if(m>11){m=0;y++;}
+    }
+    if(toff>=0 && toff<=last){ var td=el("div","today"); td.style.left=(toff*ppd)+"px"; td.title="今天"; ov.appendChild(td); }
+    grid.appendChild(ov);
+    grid.appendChild(head);
+
+    r.rows.forEach(function(t){
+      var row=el("div","row"+(t.phase?" phase":""));
+      if(t.phase){ row.appendChild(el("div","left",esc(t.phase))); var tr0=el("div","track"); tr0.style.width=tw+"px"; row.appendChild(tr0); grid.appendChild(row); return; }
+      var tagCls=(t.who==="乙方")?"tag":"tag o";
+      var meta;
+      if(t.ms!=null) meta=fullW(dt(t.ms));
+      else meta=full(dt(t.s))+" – "+full(dt(t.e-1)).slice(5)+" · "+(t.e-t.s)+" 天";
+      var left=el("div","left",'<div class="tname">'+esc(t.name)+(t.who?'<span class="'+tagCls+'">'+t.who+'</span>':'')+'</div><div class="tmeta">'+meta+'</div><div class="tbasis">'+esc(t.basis||"")+'</div>');
+      row.appendChild(left);
+      var tr=el("div","track"); tr.style.width=tw+"px";
+      if(t.ms!=null){
+        var d=el("div","ms"+(t.pay?" p":"")); d.style.left=(t.ms*ppd+ppd/2-6)+"px"; tr.appendChild(d);
+        var lb=el("div","blabel",esc(t.name)+" "+full(dt(t.ms)).slice(5)); lb.style.left=(t.ms*ppd+ppd/2+10)+"px"; tr.appendChild(lb);
+      } else if(t.ticks){
+        var band=el("div","bar light"); band.style.left=(t.s*ppd)+"px"; band.style.width=((t.e-t.s)*ppd)+"px"; band.style.opacity=".35"; tr.appendChild(band);
+        t.ticks.forEach(function(k){ var c=el("div","tick"); c.style.left=(k*ppd-4)+"px"; c.title="月報期限 "+full(dt(k)); tr.appendChild(c); });
+        var lb2=el("div","blabel",t.ticks.length+" 次"); lb2.style.left=(t.e*ppd+8)+"px"; tr.appendChild(lb2);
+      } else if(t.segs){
+        t.segs.forEach(function(sg){ var b=el("div","bar"+(sg.o?" o":"")); b.style.left=(sg.s*ppd)+"px"; b.style.width=Math.max(2,(sg.e-sg.s)*ppd-1)+"px"; b.title=(sg.o?"甲方審查 ":"乙方修正 ")+full(dt(sg.s))+"–"+full(dt(sg.e-1)); if((sg.e-sg.s)*ppd>44) b.textContent=sg.o?"審查":"修正"; tr.appendChild(b); });
+        var lb3=el("div","blabel",(t.e-t.s)+" 天"); lb3.style.left=(t.e*ppd+8)+"px"; tr.appendChild(lb3);
+      } else {
+        var w=(t.e-t.s)*ppd, b2=el("div","bar"+(t.o?" o":"")+(t.risk?" risk":"")+(t.light?" light":""));
+        b2.style.left=(t.s*ppd)+"px"; b2.style.width=Math.max(3,w)+"px";
+        var txt=esc(t.name)+" · "+(t.e-t.s)+" 天";
+        if(w>txt.length*11+20){ b2.innerHTML=txt; tr.appendChild(b2); }
+        else { tr.appendChild(b2); var lb4=el("div","blabel",(t.e-t.s)+" 天"+(t.risk?" · 注意期限":"")); lb4.style.left=(t.e*ppd+8)+"px"; if(t.risk) lb4.style.color="var(--risk)"; tr.appendChild(lb4); }
+      }
+      row.appendChild(tr);
+      grid.appendChild(row);
+    });
+
+    /* 請款表 */
+    var tb=document.getElementById("pay"), fee=r.p.fee;
+    var h='<thead><tr><th>期別</th><th>請款條件</th><th class="r">占總額</th><th class="r">金額（元）</th><th>預估請款日</th><th>預估入帳日</th><th>依據</th></tr></thead><tbody>';
+    var sum=0;
+    r.pays.forEach(function(p){ var amt=fee*p.pct/100; sum+=amt;
+      var when=p.monthly?(fullW(dt(p.day))+" 起每月"):fullW(dt(p.day));
+      var recv=p.monthly?"每期請款後約 42 日":full(dt(p.day+42))+" 以後";
+      h+='<tr><td>'+p.n+'</td><td>'+esc(p.cond)+'</td><td class="r num">'+p.pct+'%</td><td class="r num">'+(fee>0?money(amt):"待填")+'</td><td class="num">'+when+'</td><td class="num">'+recv+'</td><td>'+p.basis+'</td></tr>'; });
+    h+='<tr><td>其他</td><td>代辦基地鑑界、其他規費作業費用</td><td class="r">—</td><td class="r">實支</td><td class="num">取得使照後</td><td>—</td><td>附件 1「其他」，另案請款</td></tr>';
+    h+='<tr><td colspan="2"><b>合計</b></td><td class="r num">100%</td><td class="r num"><b>'+(fee>0?money(sum):"待填")+'</b></td><td colspan="3" class="status">規劃 10%＋設計 45%＋監造 45%（第 3 條附件 2）</td></tr></tbody>';
+    tb.innerHTML=h;
+
+    renderNotices();
+    window.__last=r;
+  }
+
+  function renderNotices(){
+    var tb=document.getElementById("ntbl"), tms=todayUTC();
+    if(!notices.length){ tb.innerHTML='<tbody><tr><td class="empty">尚無修正通知。收到甲方通知後，在上方填入並按「新增」。</td></tr></tbody>'; return; }
+    var list=notices.slice().sort(function(a,b){
+      if(!!a.submitted!==!!b.submitted) return a.submitted?1:-1;
+      return dueOf(a)-dueOf(b);
+    });
+    var h='<thead><tr><th>送審資料</th><th>通知送達日</th><th class="r">期限</th><th>應交日</th><th>剩餘</th><th>狀態</th><th></th></tr></thead><tbody>';
+    list.forEach(function(n){
+      var due=dueOf(n), left=Math.round((due-tms)/DAY), cls="", lt;
+      if(n.submitted){ cls="done"; lt='<span class="left-done">已交 '+esc(n.submittedOn||"")+'</span>'; }
+      else if(left<0){ cls="late"; lt='<span class="left-late">逾期 '+(-left)+' 天</span>'; }
+      else if(left===0){ lt='<span class="left-late">今天到期</span>'; }
+      else if(left<=3){ lt='<span class="left-soon">剩 '+left+' 天</span>'; }
+      else { lt='<span class="left-ok">剩 '+left+' 天</span>'; }
+      var basis=preset(n.item).b;
+      h+='<tr class="'+cls+'"><td><div>'+esc(n.name)+'</div>'+(n.label?'<div class="tbasis">'+esc(n.label)+'</div>':'')+'<div class="tbasis">'+esc(basis)+'</div></td>'+
+        '<td class="due">'+fullW(parse(n.notice))+'</td><td class="r num">'+esc(n.days)+' 日</td>'+
+        '<td class="due"><b>'+fullW(due)+'</b></td><td>'+lt+'</td>'+
+        '<td><label class="chk"><input type="checkbox" data-act="done" data-id="'+esc(n.id)+'"'+(n.submitted?" checked":"")+(nReadOnly?" disabled":"")+'>已交件</label></td>'+
+        '<td><button type="button" class="mini del" data-act="del" data-id="'+esc(n.id)+'"'+(nReadOnly?" disabled":"")+'>刪除</button></td></tr>';
+    });
+    tb.innerHTML=h+'</tbody>';
+  }
+
+  function nStatus(t){ document.getElementById("nStatus").textContent=t||""; }
+  function writeFailed(e){
+    if(e && (e.code==="invalid_argument"||e.code==="not_granted")){ nReadOnly=true; nStatus("你在這個頁面只有檢視權限，無法新增或修改記錄。"); render(); }
+    else if(e && e.code==="quota_exceeded"){ nStatus("記錄已達儲存上限，請先刪除舊的記錄。"); }
+    else nStatus("儲存失敗，請稍後再試"+(e&&e.code?"（"+e.code+"）":"")+"。");
+  }
+
+  function initNoticeForm(){
+    var sel=document.getElementById("nItem");
+    sel.innerHTML=PRESETS.map(function(p){ return '<option value="'+p.k+'">'+esc(p.n)+(p.d?"（"+p.d+" 日）":"（依甲方期限）")+'</option>'; }).join("");
+    var nDate=document.getElementById("nDate"), nDays=document.getElementById("nDays");
+    nDate.value=isoOf(todayUTC());
+    function sync(fromSel){
+      var p=preset(sel.value);
+      if(fromSel){ nDays.value=p.d; nDays.placeholder=p.d?"":"依通知填寫"; }
+      document.getElementById("nBasis").textContent=p.b;
+      var d=int(nDays.value,0);
+      document.getElementById("nPreview").textContent=(nDate.value&&d>0)?fullW(dueOf({notice:nDate.value,days:d})):"—";
+    }
+    sel.addEventListener("change",function(){ sync(true); });
+    nDate.addEventListener("input",function(){ sync(false); });
+    nDays.addEventListener("input",function(){ sync(false); });
+    sync(true);
+
+    document.getElementById("nform").addEventListener("submit",function(ev){
+      ev.preventDefault();
+      if(nReadOnly) return;
+      var p=preset(sel.value), d=int(nDays.value,0);
+      if(!nDate.value){ nStatus("請填通知送達日。"); return; }
+      if(d<1){ nStatus("請依甲方通知填入修正期限天數。"); nDays.focus(); return; }
+      var rec={item:p.k,name:p.n,label:document.getElementById("nLabel").value.trim().slice(0,80),notice:nDate.value,days:d,submitted:false,submittedOn:"",created:new Date().toISOString()};
+      var btn=document.getElementById("nAdd"); btn.disabled=true;
+      function done(){ btn.disabled=false; document.getElementById("nLabel").value=""; nStatus("已新增，應交日 "+fullW(dueOf(rec))+"。"); }
+      if(nCol){
+        nCol.add(rec).then(done,function(e){ btn.disabled=false; writeFailed(e); });
+      } else {
+        rec.id="n"+Date.now().toString(36); notices.push(rec); saveLocalNotices(); render(); done();
+      }
+    });
+
+    document.getElementById("ntbl").addEventListener("click",function(ev){
+      var t=ev.target.closest("[data-act]"); if(!t||nReadOnly) return;
+      var id=t.getAttribute("data-id"), n=null;
+      notices.forEach(function(x){ if(x.id===id) n=x; });
+      if(!n) return;
+      if(t.getAttribute("data-act")==="done"){
+        var on=t.checked, patch={submitted:on,submittedOn:on?isoOf(todayUTC()):""};
+        t.disabled=true;
+        if(nCol) nCol.doc(id).update(patch).then(null,function(e){ t.checked=!on; t.disabled=false; writeFailed(e); });
+        else { Object.assign(n,patch); saveLocalNotices(); render(); }
+      } else if(t.getAttribute("data-act")==="del"){
+        if(t.textContent!=="確定刪除？"){ t.textContent="確定刪除？"; setTimeout(function(){ if(t.isConnected) t.textContent="刪除"; },3000); return; }
+        t.disabled=true;
+        if(nCol) nCol.doc(id).delete().then(null,function(e){ t.disabled=false; writeFailed(e); });
+        else { notices=notices.filter(function(x){ return x.id!==id; }); saveLocalNotices(); render(); }
+      }
+    });
+  }
+
+  function initNoticeStore(){
+    if(!window.claude||typeof window.claude.use!=="function"){ nStatus("目前是離線預覽：記錄只存在這個瀏覽器。"); return; }
+    window.claude.use("db").then(function(db){
+      if(!db){ nStatus("此檢視無法使用雲端記錄：記錄只存在這個瀏覽器。"); return; }
+      var col;
+      try{ col=db.collection("notices"); }catch(e){ return; }
+      var timer=setTimeout(function(){ nStatus("雲端記錄暫時讀取不到，顯示的內容可能不是最新。"); },10000);
+      col.onSnapshot(function(snap){
+        nCol=col;
+        if(!snap.metadata.fromCache){ clearTimeout(timer); nStatus(""); }
+        notices=snap.docs.map(function(d){ var o=Object.assign({},d.data()); o.id=d.id; return o; });
+        render();
+      },function(e){
+        clearTimeout(timer);
+        nStatus("雲端記錄連線中斷"+(e&&e.code?"（"+e.code+"）":"")+"，請重新整理頁面。");
+      });
+    },function(){ nStatus("此檢視無法使用雲端記錄：記錄只存在這個瀏覽器。"); });
+  }
+
+  function tsv(){
+    var r=window.__last, base=r.base, out=[["階段","工項","負責","開始日","結束日","天數","契約依據"].join("\t")], ph="";
+    function dt(o){ return full(base+o*DAY); }
+    r.rows.forEach(function(t){
+      if(t.phase){ ph=t.phase; return; }
+      if(t.ms!=null) out.push([ph,t.name,"里程碑",dt(t.ms),dt(t.ms),0,t.basis||""].join("\t"));
+      else out.push([ph,t.name,t.who||"",dt(t.s),dt(t.e-1),t.e-t.s,t.basis||""].join("\t"));
+    });
+    return out.join("\n");
+  }
+
+  document.getElementById("zoom").addEventListener("change",function(e){ ppd=Number(e.target.value)||3; render(); });
+  document.getElementById("reset").addEventListener("click",function(){ state=Object.assign({},DEF); save(); renderParams(); render(); });
+  document.getElementById("copy").addEventListener("click",function(){
+    var s=document.getElementById("copyStatus"), text=tsv();
+    try{
+      navigator.clipboard.writeText(text).then(function(){ s.textContent="已複製，可直接貼到 Excel 或 Google 試算表"; },function(){ s.textContent="瀏覽器不允許複製，請改用 Ctrl+C 選取表格"; });
+    }catch(e){ s.textContent="瀏覽器不允許複製"; }
+  });
+
+  load(); loadLocalNotices(); renderParams(); initNoticeForm(); render(); initNoticeStore();
+})();
+</script>
+</body>
+</html>
