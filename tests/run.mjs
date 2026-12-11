@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { Calendar, dayOf, isoOf } from "../web/js/calendar.js";
-import { compute, requiredDates } from "../web/js/engine.js";
+import { compute, requiredDates, paramsWithStd } from "../web/js/engine.js";
 import { validateCase } from "../web/js/validate.js";
 import { toTrash, restore, daysLeft, expired, isTrashed } from "../web/js/trash.js";
 import { fees, payAmounts, overdueRule, overdueAmount, stageAmounts } from "../web/js/money.js";
@@ -280,6 +280,17 @@ section("規劃設計費、監造費");
   eq(fees(CASE, { feeDesign: "" }).design, 1905189, "清空欄位 → 回到契約試算");
   const doc = { setup: CASE, values: { sign: "2026-11-02", feeDesign: 2000000, feeSupervise: 1500000 }, done: {}, notices: [] };
   eq(upcoming(doc, CAL, dayOf("2026-12-11")).find(d => d.key === "design").penaltyNow.amount, 9 * 3500, "提醒的違約金試算用修改後金額");
+}
+
+/* ---------- 12. 舊設定檔補上決標日欄 ---------- */
+section("舊設定檔補上決標日欄");
+{
+  const old = structuredClone(CASE); old.params = old.params.filter(p => p.k !== "award");
+  const ks = paramsWithStd(old).map(p => p.k);
+  eq(ks.slice(0, 2).join(","), "sign,award", "沒有決標日的舊案：顯示在簽約日後面");
+  eq(paramsWithStd(CASE).filter(p => p.k === "award").length, 1, "已有決標日的不重複");
+  const r = compute(old, { sign: "2026-11-02", award: "2026-10-20" }, new Calendar(CAL, { mode: "full" }));
+  eq(isoOf(r.byId.design.end), "2026-12-02", "決標日只做紀錄，不影響大村鄉計算");
 }
 
 console.log(`\n結果：${pass} 項通過，${fail} 項失敗`);

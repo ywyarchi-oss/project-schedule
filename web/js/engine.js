@@ -37,6 +37,17 @@ export function normalizeParams(defs, values = {}) {
   return p;
 }
 
+/** 每案固定有的日期欄位：舊設定檔沒有時補上（放在簽約日後面） */
+export const STD_DATES = [
+  { k: "sign", label: "簽約日", type: "date", default: null, tag: "契約", hint: "使用者填" },
+  { k: "award", label: "決標日", type: "date", default: null, tag: "契約", hint: "本契約沒有從決標日起算的期限，僅供紀錄" },
+];
+export function paramsWithStd(tpl) {
+  const ps = (tpl.params || []).slice();
+  STD_DATES.forEach((d, i) => { if (!ps.some(p => p.k === d.k)) ps.splice(Math.min(i, ps.length), 0, d); });
+  return ps;
+}
+
 /** 設定檔裡被規則用到的日期參數（例如 sign、award），匯入時必填 */
 export function requiredDates(tpl) {
   const used = new Set();

@@ -1,6 +1,6 @@
 // 工程時程管理系統：畫面
 import { fmt, isoOf, dayOf } from "./calendar.js";
-import { toRows, requiredDates, MissingDate } from "./engine.js";
+import { toRows, requiredDates, MissingDate, paramsWithStd } from "./engine.js";
 import { validateCase } from "./validate.js";
 import { fees, payAmounts, overdueRule, stageAmounts, money } from "./money.js";
 import { calendarFor, computeCase, deadlines, upcoming, nextDeadline, penaltyFor, noticeDue, todayDay, submitAlerts } from "./reminders.js";
@@ -264,7 +264,7 @@ function preview(setup) {
   S.draft = setup;
   const dup = S.cases.find(c => !isTrashed(c) && c.setup.case.name === setup.case.name);
   const need = requiredDates(setup);
-  const dates = setup.params.filter(p => p.type === "date");
+  const dates = paramsWithStd(setup).filter(p => p.type === "date");
   const amt = payAmounts(setup);
   let h = `<section class="card"><h2>2. 確認內容</h2>`;
   if (dup) h += `<div class="warn note"><b>同名案件</b><span>已經有「${esc(dup.setup.case.name)}」。可以選擇取代它（保留原本的日期、完成紀錄與修正通知），或另建一案。</span></div>`;
@@ -387,7 +387,7 @@ function renderFees(c) {
 function renderParams(c) {
   renderFees(c);
   const box = $("#params"); box.innerHTML = "";
-  for (const f of c.setup.params) {
+  for (const f of paramsWithStd(c.setup)) {
     const v = (c.values || {})[f.k] ?? f.default ?? "";
     const w = document.createElement("div"); w.className = "param";
     const unit = f.type === "date" ? "" : f.unit || (f.k === "rounds" ? "（回）" : "（日）");
