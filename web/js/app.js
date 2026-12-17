@@ -18,6 +18,8 @@ const today = () => todayDay();
 const todayIso = () => isoOf(today());
 
 const when = l => l < 0 ? `逾期 ${-l} 天` : l === 0 ? "今天到期" : l === 1 ? "明天到期" : l === 2 ? "後天到期" : `${l} 天後`;
+// 要處理的事：上面日期（含星期），下面剩幾天
+const whenBox = (due, l, cls, pay) => `<span class="todo-when ${cls}"><span class="tw-d">${fmt(due).slice(5)}</span>${pay ? "" : `<span class="tw-l">${when(l)}</span>`}</span>`;
 const whenCls = (l, soon = 3) => l < 0 ? "left-late" : l <= soon ? "left-soon" : "left-ok";
 function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
 function leftText(left, done) {
@@ -190,7 +192,7 @@ function renderHome() {
     if (g.err) { h += `<div class="todo-row late"><span class="todo-what">${esc(g.err)}，請到案件的「設定與契約」填入。</span></div></div>`; continue; }
     for (const d of g.items) {
       const pay = d.kind === "pay";
-      h += `<div class="todo-row${d.left < 0 && !pay ? " late" : ""}"><span class="todo-when ${pay ? "left-ok" : whenCls(d.left, S.remindDays)}">${pay ? fmt(d.due, false).slice(5) : when(d.left)}</span>
+      h += `<div class="todo-row${d.left < 0 && !pay ? " late" : ""}">${whenBox(d.due, d.left, pay ? "left-ok" : whenCls(d.left, S.remindDays), pay)}
         <span class="todo-what" title="${esc(d.basis || "")}">${kindTag(d.kind)} ${esc(d.label)}${d.penaltyNow ? `<span class="left-late small num">　違約金試算 ${money(d.penaltyNow.amount)} 元</span>` : ""}</span>
         <button class="mini" data-done="${g.c.id}|${esc(d.key)}">${pay ? "已請款" : "已交件"}</button></div>`;
     }
@@ -438,9 +440,9 @@ function tabOverview(c, x, body) {
   else {
     h += `<div class="todo">`;
     for (const it of todo) {
-      if (it.m) { h += `<div class="todo-row"><span class="todo-when left-ok">${fmt(it.m.date, false).slice(5)}</span><span class="todo-what">${esc(it.m.name)}<span class="muted small">　已過預估日，請填實際日期</span></span><input type="date" class="actDate" data-key="${esc(it.m.id)}" aria-label="${esc(it.m.name)} 實際日期"></div>`; continue; }
+      if (it.m) { h += `<div class="todo-row"><span class="todo-when left-ok"><span class="tw-d">${fmt(it.m.date).slice(5)}</span><span class="tw-l">預估日</span></span><span class="todo-what">${esc(it.m.name)}<span class="muted small">　已過預估日，請填實際日期</span></span><input type="date" class="actDate" data-key="${esc(it.m.id)}" aria-label="${esc(it.m.name)} 實際日期"></div>`; continue; }
       const d = it.d, l = d.due - t, p = penaltyFor(c, d, t);
-      h += `<div class="todo-row${l < 0 ? " late" : ""}"><span class="todo-when ${d.kind === "pay" ? "left-ok" : whenCls(l, S.remindDays)}">${d.kind === "pay" ? fmt(d.due, false).slice(5) : when(l)}</span>
+      h += `<div class="todo-row${l < 0 ? " late" : ""}">${whenBox(d.due, l, d.kind === "pay" ? "left-ok" : whenCls(l, S.remindDays), d.kind === "pay")}
         <span class="todo-what" title="${esc(d.basis || "")}">${kindTag(d.kind)} ${esc(d.label)}${p ? `<span class="left-late small num">　違約金試算 ${money(p.amount)} 元</span>` : ""}</span>
         <button class="mini" data-done="${esc(d.key)}">${d.kind === "pay" ? "已請款" : "已交件"}</button></div>`;
     }
