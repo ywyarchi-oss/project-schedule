@@ -191,3 +191,83 @@ body.printmode .wrap{max-width:none;padding:16px}
 /* 列印一律用淺色 */
 body.printmode{--bg:#f3f4f1;--surface:#fff;--ink:#1c2321;--muted:#5d6864;--line:#dce0da;--accent:#1f6b66;--accent-soft:#d6e9e6;--owner:#a97c22;--owner-soft:#f4e8cd;--pay:#2e7a3a;--pay-soft:#dcefdf;--risk:#b23a2d;--risk-soft:#f6dcd7;color-scheme:light;color:var(--ink)}
 html.printmode{background:#fff;color-scheme:light}
+
+/* ===== 2026-12-17 版面整理 ===== */
+.navbadge{display:inline-block;min-width:18px;height:18px;line-height:18px;margin-left:5px;padding:0 5px;border-radius:9px;background:var(--owner);color:#fff;font-size:11px;font-weight:700;text-align:center;vertical-align:1px}
+.navbadge.late{background:var(--risk)}
+/* 案件頂端 */
+.casehead{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.ch-main{flex:1;min-width:260px}
+.ch-main .sub{display:flex;flex-wrap:wrap;align-items:center;gap:2px}
+select.inline{padding:2px 6px;font-size:13px;border-color:transparent;background:transparent;color:var(--ink)}
+select.inline:hover{border-color:var(--line)}
+.ch-chips{display:flex;gap:6px;flex-wrap:wrap}
+.chipx{font-size:12px;padding:3px 10px;border-radius:12px;white-space:nowrap}
+.chipx.late{background:var(--risk-soft);color:var(--risk)}
+.chipx.soon{background:var(--owner-soft);color:var(--owner)}
+.chipx.ok{background:var(--pay-soft);color:var(--pay)}
+.chipx.warn{background:var(--risk-soft);color:var(--risk)}
+.menu{position:relative}
+.menu>summary{list-style:none;cursor:pointer;font-size:18px;line-height:1;padding:6px 12px;border:1px solid var(--line);border-radius:5px;background:var(--surface)}
+.menu>summary::-webkit-details-marker{display:none}
+.menu-pop{position:absolute;right:0;top:calc(100% + 4px);z-index:30;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px;display:flex;flex-direction:column;min-width:200px;box-shadow:0 8px 24px rgba(0,0,0,.12)}
+.menu-pop button{border:0;text-align:left;padding:8px 10px;background:none}
+.menu-pop button:hover{background:var(--bg)}
+.menu-pop button.danger{color:var(--risk)}
+/* 頁籤 */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto;margin-top:-6px}
+.tabs a{padding:10px 14px;text-decoration:none;color:var(--muted);border-bottom:2px solid transparent;white-space:nowrap;font-size:14px}
+.tabs a:hover{color:var(--ink)}
+.tabs a.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:700}
+.tcount{font-size:11px;color:var(--owner);font-weight:700}
+.tcount.late{color:var(--risk)}
+#tabBody{display:flex;flex-direction:column;gap:14px}
+h2.sect{font-size:15px;margin:8px 0 0}
+#tabBody h3{font-size:14px;margin:12px 0 4px}
+/* 摘要卡 */
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.metric{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+.metric .ml{font-size:12px;color:var(--muted)}
+.metric .mv{font-size:17px;font-weight:700;margin-top:2px;line-height:1.35}
+.metric .msub{font-size:12.5px;color:var(--muted);margin-top:2px}
+/* 待辦清單 */
+.todo{background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.todo-row{display:flex;gap:12px;align-items:center;padding:9px 14px;border-top:1px solid var(--line)}
+.todo-row:first-child{border-top:0}
+.todo-row.late{background:var(--risk-soft)}
+.todo-when{min-width:78px;font-size:13px;font-weight:700;white-space:nowrap}
+.todo-what{flex:1;min-width:0}
+.grp{border:1px solid var(--line);border-radius:8px;margin-top:10px;overflow:hidden}
+.grp-h{display:flex;gap:10px;align-items:baseline;padding:8px 14px;background:var(--bg);font-weight:700}
+.grp-h a{color:var(--ink);text-decoration:none}
+.grp-h a:hover{color:var(--accent)}
+.grp .todo-row:first-of-type{border-top:1px solid var(--line)}
+/* 里程碑時間軸 */
+.mstrip{display:flex;overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px 10px}
+.mstep{flex:1;min-width:96px;border-top:3px solid var(--line);padding:6px 8px 0 0}
+.mstep.done{border-top-color:var(--pay)}
+.mstep.next{border-top-color:var(--accent)}
+.mstep .mname{font-size:12px;line-height:1.35}
+.mstep.next .mname{font-weight:700}
+.mstep .mdate{font-size:11px;color:var(--muted);margin-top:2px}
+ul.notes{margin:0;padding-left:18px;color:var(--muted);font-size:12.5px;display:flex;flex-direction:column;gap:3px}
+/* 工具列、表格 */
+.toolbar{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap}
+.chk{display:inline-flex;gap:6px;align-items:center;font-size:13px;cursor:pointer}
+table.prog td{vertical-align:middle}
+tr.phrow td{background:var(--bg);font-weight:700;font-size:12.5px;padding:6px 10px}
+.indent{padding-left:14px;color:var(--muted)}
+td[title]:not([title=""]),span[title]:not([title=""]),div[title]:not([title=""]){cursor:help}
+.memo{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 16px}
+.memo ul{margin:4px 0;padding-left:20px}
+/* 進度條 */
+.pbar{display:inline-block;width:90px;height:6px;background:var(--line);border-radius:3px;overflow:hidden;vertical-align:middle;margin-right:6px}
+.pbar i{display:block;height:100%;background:var(--pay)}
+@media (max-width:640px){
+  .tabs a{padding:9px 10px;font-size:13px}
+  .todo-row{flex-wrap:wrap;gap:4px 10px}
+  .todo-when{min-width:0}
+  .metric .mv{font-size:15px}
+}
+.menu{margin-left:auto}
+@media (max-width:640px){ .ch-main{flex-basis:100%} .casehead{gap:8px} }

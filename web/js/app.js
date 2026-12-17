@@ -17,6 +17,8 @@ const TAG = { "契約": "c", "假設": "a", "待確認": "q" };
 const today = () => todayDay();
 const todayIso = () => isoOf(today());
 
+const when = l => l < 0 ? `逾期 ${-l} 天` : l === 0 ? "今天到期" : l === 1 ? "明天到期" : l === 2 ? "後天到期" : `${l} 天後`;
+const whenCls = (l, soon = 3) => l < 0 ? "left-late" : l <= soon ? "left-soon" : "left-ok";
 function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
 function leftText(left, done) {
   if (done) return `<span class="left-done">已完成 ${esc(done.slice(5).replace("-", "/"))}</span>`;
@@ -68,11 +70,8 @@ function route(fromData) {
   document.querySelectorAll("#nav a").forEach(a => a.classList.toggle("on", h === "#/" ? a.dataset.r === "home" : h.startsWith("#/" + a.dataset.r)));
   if (!S.user) return renderLogin();
   if (!S.loaded) { $("#app").innerHTML = '<p class="muted">讀取資料中…</p>'; return; }
-  const m = h.match(/^#\/case\/([^/]+)/);
-  if (m) {
-    if (fromData && S.caseId === m[1] && document.activeElement?.closest?.("#params, #fees")) return updateCase(); // 正在改參數，不重畫輸入框
-    return renderCase(m[1], fromData);
-  }
+  const m = h.match(/^#\/case\/([^/]+)(?:\/(\w+))?/);
+  if (m) return renderCase(m[1], m[2], fromData);
   S.caseId = null;
   if (h.startsWith("#/new")) { if (!fromData) renderNew(); return; }
   if (h.startsWith("#/settings")) return renderSettings();
@@ -128,31 +127,18 @@ function renderTrash() {
   $("#app").querySelectorAll("[data-purge]").forEach(b => b.onclick = () => purgeButton(b, b.dataset.purge));
 }
 
-/* ---------------- 繳交提醒列（每頁上方） ---------------- */
+/* ---------------- 繳交提醒：導覽列件數＋分頁標題 ---------------- */
 function renderAlert() {
-  const box = $("#alert");
-  if (!S.user || !S.loaded || !S.CAL) { box.innerHTML = ""; document.title = "工程時程管理系統"; return; }
-  const t = today(), days = S.remindDays;
-  const list = submitAlerts(S.cases, S.CAL, t, days);
+  const badge = $("#navBadge");
+  $("#alert").innerHTML = "";
+  if (!S.user || !S.loaded || !S.CAL) { badge.hidden = true; document.title = "工程時程管理系統"; return; }
+  const list = submitAlerts(S.cases, S.CAL, today(), S.remindDays);
+  const late = list.filter(x => x.d.due < today()).length;
   document.title = (list.length ? `(${list.length}) ` : "") + "工程時程管理系統";
-  if (!list.length) { box.innerHTML = ""; return; }
-  const late = list.filter(x => x.d.due < t).length;
-  const when = l => l < 0 ? `逾期 ${-l} 天` : l === 0 ? "今天到期" : l === 1 ? "明天到期" : l === 2 ? "後天到期" : `${l} 天後到期`;
-  const MAX = 6;
-  let h = `<div class="alertbar" role="alert"><div class="ah"><span>繳交提醒：${list.length} 項${late ? `（${late} 項已逾期）` : ""}</span><span class="small" style="font-weight:400">到期前 ${days} 天起顯示</span><span class="spacer"></span><button class="mini" id="alToggle">${S.alertOpen ? "收起" : "展開"}</button></div>`;
-  if (S.alertOpen) {
-    for (const { c, d } of list.slice(0, MAX)) {
-      const cls = d.left < 0 ? "late" : d.left === 0 ? "today" : "soon";
-      h += `<div class="al-row ${cls}"><span class="al-when">${when(d.left)}</span>
-        <span class="al-what"><a href="#/case/${c.id}">${esc(c.setup.case.name)}</a>：${esc(d.label)}　<span class="num">${fmt(d.due)}</span>${c.owner ? `　<span class="muted small">負責 ${esc(c.owner)}</span>` : ""}
-        ${d.penaltyNow ? `　<span class="left-late num">違約金試算 ${money(d.penaltyNow.amount)} 元</span>` : ""}</span>
-        <button class="mini" data-aldone="${c.id}|${esc(d.key)}">已交件</button></div>`;
-    }
-    if (list.length > MAX) h += `<div class="al-more">還有 ${list.length - MAX} 項，請看 <a href="#/">總覽</a>。</div>`;
-  }
-  box.innerHTML = h + "</div>";
-  $("#alToggle").onclick = () => { S.alertOpen = !S.alertOpen; renderAlert(); };
-  box.querySelectorAll("[data-aldone]").forEach(b => b.onclick = () => { const [id, key] = b.dataset.aldone.split("|"); b.disabled = true; markDone(id, key, todayIso()); });
+  badge.hidden = !list.length;
+  badge.textContent = list.length;
+  badge.classList.toggle("late", late > 0);
+  badge.title = list.length ? `${list.length} 項要繳交（${late} 項已逾期），到期前 ${S.remindDays} 天起提醒` : "";
 }
 
 function renderLogin() {
@@ -163,65 +149,76 @@ function renderLogin() {
 }
 
 /* ---------------- 總覽 ---------------- */
+function caseProgress(c, t) {
+  try {
+    const { r } = computeCase(c, S.CAL), act = c.done || {};
+    const ms = r.items.filter(i => i.kind === "milestone");
+    const n = ms.filter(m => act[m.id] || m.date < t).length;
+    return { n, total: ms.length };
+  } catch { return null; }
+}
 function renderHome() {
   const t = today();
   const fOwner = S.fOwner || "", fStatus = S.fStatus || "active";
   const cases = S.cases.filter(c => !isTrashed(c) && (fStatus === "all" || (c.status || "active") === fStatus) && (!fOwner || c.owner === fOwner))
     .sort((a, b) => (a.setup.case.name || "").localeCompare(b.setup.case.name || "", "zh-Hant"));
-  const rows = [];
+  const groups = [];
   const missing = new Set();
   for (const c of cases) {
     if ((c.status || "active") !== "active") continue;
     try {
-      for (const d of upcoming(c, S.CAL, t)) rows.push({ c, d });
+      const items = upcoming(c, S.CAL, t).sort((a, b) => a.due - b.due);
+      if (items.length) groups.push({ c, items, first: items[0].due });
       computeCase(c, S.CAL).r.missingYears.forEach(y => missing.add(y));
-    } catch (e) { rows.push({ c, err: e.message }); }
+    } catch (e) { groups.push({ c, err: e.message, first: -1e9 }); }
   }
-  rows.sort((a, b) => (a.d?.due ?? 0) - (b.d?.due ?? 0));
+  groups.sort((a, b) => a.first - b.first);
   const owners = [...new Set([...S.team, ...S.cases.map(c => c.owner).filter(Boolean)])];
+  const nAll = groups.reduce((s, g) => s + (g.items?.filter(d => d.kind !== "pay").length || 0), 0);
+  const nLate = groups.reduce((s, g) => s + (g.items?.filter(d => d.kind !== "pay" && d.left < 0).length || 0), 0);
 
-  let h = `<div class="row2"><div><h1>總覽</h1><p class="sub">今天 ${fmt(t)} · 進行中 ${S.cases.filter(c => (c.status || "active") === "active").length} 案</p></div><span class="spacer"></span>
-    <label class="small muted">負責</label><select id="fOwner"><option value="">全部</option>${owners.map(o => `<option ${o === fOwner ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>
-    <select id="fStatus"><option value="active" ${fStatus === "active" ? "selected" : ""}>進行中</option><option value="closed" ${fStatus === "closed" ? "selected" : ""}>已結案</option><option value="all" ${fStatus === "all" ? "selected" : ""}>全部</option></select></div>`;
-  if (S.store.mode === "local") h += `<div class="warn note"><b>單機試用</b><span>目前資料只存在這台電腦的瀏覽器，換電腦或清除瀏覽器資料就看不到。設定好 Firebase 後就會改成雲端共用（見「設定」）。</span></div>`;
-  if (missing.size) h += `<div class="warn note"><b>辦公日曆</b><span>尚未匯入 ${[...missing].sort().join("、")} 年的政府辦公日曆，這些年份只避開週六、日。人事總處公告後請 Claude 更新。</span></div>`;
+  let h = `<div class="row2"><div><h1>總覽</h1><p class="sub">今天 ${fmt(t)}・進行中 ${S.cases.filter(c => !isTrashed(c) && (c.status || "active") === "active").length} 案</p></div><span class="spacer"></span>
+    <select id="fOwner" aria-label="負責"><option value="">全部負責同仁</option>${owners.map(o => `<option ${o === fOwner ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>
+    <select id="fStatus" aria-label="狀態"><option value="active" ${fStatus === "active" ? "selected" : ""}>進行中</option><option value="closed" ${fStatus === "closed" ? "selected" : ""}>已結案</option><option value="all" ${fStatus === "all" ? "selected" : ""}>全部</option></select></div>`;
+  if (S.store.mode === "local") h += `<div class="warn note"><b>單機試用</b><span>目前資料只存在這台電腦的瀏覽器，換電腦或清除瀏覽器資料就看不到。</span></div>`;
 
-  h += `<section class="card"><h2>到期提醒（已逾期及 7 天內）</h2>`;
+  h += `<section class="card"><div class="row2"><h2 style="margin:0">要處理的事</h2><span class="small muted">已逾期與 7 天內${nAll ? `・共 ${nAll} 項${nLate ? `，<span class="left-late">${nLate} 項逾期</span>` : ""}` : ""}</span></div>`;
   if (!S.cases.length) h += `<p class="empty">還沒有案件。把新案契約交給 Claude 轉成設定檔，再到「新增案件」匯入。</p>`;
-  else if (!rows.length) h += `<p class="empty">沒有 7 天內到期或逾期的項目。</p>`;
-  else {
-    h += `<div class="tablewrap"><table class="stack"><thead><tr><th>案件</th><th>項目</th><th>應交日</th><th>狀態</th><th class="r">違約金試算</th><th>負責</th><th></th></tr></thead><tbody>`;
-    for (const { c, d, err } of rows) {
-      if (err) { h += `<tr class="late"><td data-l="案件"><a href="#/case/${c.id}">${esc(c.setup.case.name)}</a></td><td data-l="" colspan="6">${esc(err)}，請到案件頁的「排程參數」填入。</td></tr>`; continue; }
-      h += `<tr class="${d.left < 0 ? "late" : ""}"><td data-l="案件"><a href="#/case/${c.id}">${esc(c.setup.case.name)}</a></td>
-        <td data-l="項目"><div>${kindTag(d.kind)} ${esc(d.label)}<div class="tbasis">${esc(d.basis || "")}</div></div></td>
-        <td data-l="應交日" class="nowrap num">${fmt(d.due)}</td><td data-l="狀態" class="nowrap">${leftText(d.left)}</td>
-        <td data-l="違約金" class="r num nowrap">${d.penaltyNow ? "<div>" + money(d.penaltyNow.amount) + "<div class='tbasis'>" + esc(d.penaltyNow.text) + "</div></div>" : "—"}</td>
-        <td data-l="負責" class="nowrap">${esc(c.owner || "—")}</td>
-        <td data-l="" class="nowrap"><button class="mini" data-done="${c.id}|${esc(d.key)}">${d.kind === "pay" ? "已請款" : "已完成"}</button></td></tr>`;
+  else if (!groups.length) h += `<p class="empty">7 天內沒有要處理的事。</p>`;
+  else for (const g of groups) {
+    h += `<div class="grp"><div class="grp-h"><a href="#/case/${g.c.id}">${esc(g.c.setup.case.name)}</a><span class="muted small">${esc(g.c.owner || "")}</span></div>`;
+    if (g.err) { h += `<div class="todo-row late"><span class="todo-what">${esc(g.err)}，請到案件的「設定與契約」填入。</span></div></div>`; continue; }
+    for (const d of g.items) {
+      const pay = d.kind === "pay";
+      h += `<div class="todo-row${d.left < 0 && !pay ? " late" : ""}"><span class="todo-when ${pay ? "left-ok" : whenCls(d.left, S.remindDays)}">${pay ? fmt(d.due, false).slice(5) : when(d.left)}</span>
+        <span class="todo-what" title="${esc(d.basis || "")}">${kindTag(d.kind)} ${esc(d.label)}${d.penaltyNow ? `<span class="left-late small num">　違約金試算 ${money(d.penaltyNow.amount)} 元</span>` : ""}</span>
+        <button class="mini" data-done="${g.c.id}|${esc(d.key)}">${pay ? "已請款" : "已交件"}</button></div>`;
     }
-    h += `</tbody></table></div>`;
+    h += `</div>`;
   }
   h += `</section>`;
 
   h += `<section class="card"><h2>案件</h2>`;
   if (!cases.length) h += `<p class="empty">沒有符合條件的案件。</p>`;
   else {
-    h += `<div class="tablewrap"><table class="stack"><thead><tr><th>案名</th><th>甲方</th><th>負責</th><th>下一個期限</th><th>狀態</th><th class="r">服務費</th></tr></thead><tbody>`;
+    h += `<div class="tablewrap"><table class="stack"><thead><tr><th>案名</th><th>負責</th><th>進度</th><th>下一個期限</th><th class="r">服務費</th></tr></thead><tbody>`;
     for (const c of cases) {
       let nd = null; try { nd = nextDeadline(c, S.CAL, t); } catch {}
-      h += `<tr class="click" data-go="${c.id}"><td data-l="案名"><b>${esc(c.setup.case.name)}</b></td><td data-l="甲方">${esc(c.setup.case.owner || "")}</td><td data-l="負責">${esc(c.owner || "—")}</td>
-        <td data-l="下一個期限">${nd ? "<div>" + esc(nd.label) + `<div class="tmeta">${fmt(nd.due)} · ${leftText(nd.due - t)}</div></div>` : "—"}</td>
-        <td data-l="狀態">${(c.status || "active") === "active" ? "進行中" : "已結案"}</td><td data-l="服務費" class="r num">${money(fees(c.setup, c.values).total)}</td></tr>`;
+      const pg = caseProgress(c, t);
+      h += `<tr class="click" data-go="${c.id}"><td data-l="案名"><div><b>${esc(c.setup.case.name)}</b><div class="tbasis" style="display:block">${esc(c.setup.case.owner || "")}${(c.status || "active") === "closed" ? "・已結案" : ""}</div></div></td><td data-l="負責">${esc(c.owner || "—")}</td>
+        <td data-l="進度">${pg ? `<div class="pbar" title="里程碑 ${pg.n} / ${pg.total}"><i style="width:${Math.round(pg.n / pg.total * 100)}%"></i></div><span class="small muted num">${pg.n} / ${pg.total}</span>` : "—"}</td>
+        <td data-l="下一個期限">${nd ? "<div>" + esc(nd.label) + `<div class="tmeta">${fmt(nd.due)}・<span class="${whenCls(nd.due - t)}">${when(nd.due - t)}</span></div></div>` : "—"}</td>
+        <td data-l="服務費" class="r num">${money(fees(c.setup, c.values).total)}</td></tr>`;
     }
     h += `</tbody></table></div>`;
   }
   h += `</section>`;
+  if (missing.size) h += `<p class="small muted">尚未匯入 ${[...missing].sort().join("、")} 年的政府辦公日曆，這些年份只避開週六、日；人事總處公告後請 Claude 更新。</p>`;
   $("#app").innerHTML = h;
   $("#fOwner").onchange = e => { S.fOwner = e.target.value; renderHome(); };
   $("#fStatus").onchange = e => { S.fStatus = e.target.value; renderHome(); };
   $("#app").querySelectorAll("[data-go]").forEach(tr => tr.onclick = () => location.hash = "#/case/" + tr.dataset.go);
-  $("#app").querySelectorAll("[data-done]").forEach(b => b.onclick = () => { const [id, key] = b.dataset.done.split("|"); markDone(id, key, todayIso()); });
+  $("#app").querySelectorAll("[data-done]").forEach(b => b.onclick = () => { b.disabled = true; const [id, key] = b.dataset.done.split("|"); markDone(id, key, todayIso()); });
 }
 
 async function markDone(id, key, iso) {
@@ -319,143 +316,270 @@ function preview(setup) {
   };
 }
 
-/* ---------------- 案件頁 ---------------- */
-function renderCase(id, fromData) {
+/* ---------------- 案件頁（頁籤） ---------------- */
+const TABS = [["overview", "概況"], ["progress", "進度與期限"], ["gantt", "甘特圖"], ["notices", "修正通知"], ["pay", "請款"], ["settings", "設定與契約"]];
+
+function caseCtx(c) {
+  const t = today();
+  const { list, r } = deadlines(c, S.CAL);
+  const { base } = computeCase(c, S.CAL, true);
+  return { t, list, r, base, amt: payAmounts(c.setup, c.values) };
+}
+
+function renderCase(id, tab, fromData) {
   const c = byId(id);
   if (!c) { $("#app").innerHTML = `<div class="warn"><b>找不到案件</b><span>可能已被永久刪除。<a href="#/">回總覽</a>・<a href="#/trash">看垃圾桶</a></span></div>`; return; }
-  if (fromData && S.caseId === id && S.caseStatus === c.status) return updateCase();
-  S.caseId = id; S.caseStatus = c.status; S.showAll = false; S.showDone = false; S.progAll = false;
-  const s = c.setup;
+  tab = TABS.some(x => x[0] === tab) ? tab : "overview";
+  if (fromData && S.caseId === id && S.caseTab === tab && S.caseStatus === c.status) {
+    if (document.activeElement?.closest?.("#tabBody input, #tabBody select, #tabBody textarea")) return updateHeader(); // 正在輸入，不重畫
+    return updateCase();
+  }
+  if (S.caseId !== id) { S.progAll = false; S.progDone = false; S.progMonthly = false; S.ppd = 3; }
+  S.caseId = id; S.caseTab = tab; S.caseStatus = c.status;
+  const s = c.setup, trashed = isTrashed(c);
   $("#app").innerHTML = `
-  <div class="row2"><div><h1>${esc(s.case.name)}</h1>
-    <p class="sub">甲方：${esc(s.case.owner || "")} · ${esc(s.contract?.title || "")}（${esc(s.contract?.version || "")}）· 契約檔：${esc(s.contract?.file || "—")}</p></div>
-    <span class="spacer"></span>
-    <label class="small muted">負責</label><select id="cOwner"><option value="">（未指定）</option>${[...new Set([...S.team, c.owner].filter(Boolean))].map(t => `<option ${t === c.owner ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
-    ${isTrashed(c) ? "" : `<button class="danger" id="del">移到垃圾桶</button>`}
+  <div class="casehead">
+    <div class="ch-main"><h1>${esc(s.case.name)}</h1>
+      <div class="sub">${esc(s.case.owner || "")}<span id="chSign"></span>・負責 <select id="cOwner" class="inline"><option value="">（未指定）</option>${[...new Set([...S.team, c.owner].filter(Boolean))].map(o => `<option ${o === c.owner ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></div></div>
+    <div class="ch-chips" id="chips"></div>
+    <details class="menu"><summary aria-label="更多動作" title="更多動作">⋯</summary><div class="menu-pop">
+      <button type="button" id="mCopy">複製工項表（貼到 Excel）</button>
+      <button type="button" id="mJson">下載設定檔</button>
+      ${trashed ? "" : `<button type="button" id="mClose">${(c.status || "active") === "active" ? "結案" : "重新開啟"}</button>
+      <button type="button" class="danger" id="mTrash">移到垃圾桶</button>`}
+    </div></details>
   </div>
-  ${isTrashed(c) ? `<div class="warn note"><b>在垃圾桶</b><span>這個案件在垃圾桶裡，不會出現在總覽與提醒；${Math.max(0, daysLeft(c, today()))} 天後自動永久刪除。 <button class="mini primary" id="tRestore">還原</button> <button class="mini danger" id="tPurge">永久刪除</button></span></div>` : ""}
-  <section class="keys" id="keys"></section>
-  <section class="warns" id="warns"></section>
-  <section class="card"><h2>實際進度</h2><p class="small muted">各階段核定、完成後填上實際日期，後面的工項會從實際日期重新推算；「原訂」是完全沒填實際日期時的進度。</p><div class="tablewrap" id="prog"></div></section>
-  <section class="card"><h2>期限與完成紀錄</h2><p class="small muted">完成後填上實際完成日，就不會再出現在提醒裡。預設只列已逾期與 60 天內的項目。（實際日期帶動後續工項順延，下一步會加入。）</p><div class="tablewrap" id="dl"></div></section>
-  <section class="card"><h2>修正通知追蹤</h2>
-    <p class="small muted">收到甲方要求修改的通知時記在這裡，系統依契約算出應交日（通知送達次日起算，末日遇休息日順延）。</p>
+  ${trashed ? `<div class="warn note"><b>在垃圾桶</b><span>這個案件在垃圾桶裡，不會出現在總覽與提醒；${Math.max(0, daysLeft(c, today()))} 天後自動永久刪除。 <button class="mini primary" id="tRestore">還原</button> <button class="mini danger" id="tPurge">永久刪除</button></span></div>` : ""}
+  ${(c.status || "active") === "closed" ? `<div class="warn note"><b>已結案</b><span>這個案件已結案，不會出現在提醒。</span></div>` : ""}
+  <nav class="tabs" id="tabs">${TABS.map(([k, n]) => `<a href="#/case/${id}/${k}" data-tab="${k}" class="${k === tab ? "on" : ""}">${n}<span class="tcount" id="tc-${k}"></span></a>`).join("")}</nav>
+  <div id="tabBody"></div>`;
+  bindHead(c);
+  updateCase();
+}
+
+function bindHead(c) {
+  const id = c.id;
+  $("#cOwner").onchange = e => { const x = structuredClone(byId(id)); x.owner = e.target.value; save(x); };
+  const closeMenu = () => { const m = $("details.menu"); if (m) m.open = false; };
+  $("#mCopy").onclick = () => {
+    closeMenu();
+    let r; try { ({ r } = computeCase(byId(id), S.CAL)); } catch (e) { return toast(e.message); }
+    const lines = [["階段", "工項", "負責", "開始日", "結束日", "天數", "契約依據"].join("\t")].concat(toRows(r).map(x => [x.phase, x.name, x.kind === "milestone" ? "里程碑" : x.who, x.start, x.end, x.days, x.basis].join("\t")));
+    navigator.clipboard.writeText(lines.join("\n")).then(() => toast("已複製，可直接貼到 Excel"), () => toast("瀏覽器不允許複製"));
+  };
+  $("#mJson").onclick = () => {
+    closeMenu();
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(byId(id).setup, null, 2)], { type: "application/json" }));
+    a.download = (byId(id).setup.case.name || "案件").replace(/[\\/:*?"<>|]/g, "") + ".json"; a.click();
+  };
+  const cl = $("#mClose"); if (cl) cl.onclick = () => { closeMenu(); const x = structuredClone(byId(id)); x.status = (x.status || "active") === "active" ? "closed" : "active"; save(x).then(() => renderCase(id, S.caseTab)); };
+  const del = $("#mTrash"); if (del) del.onclick = () => { closeMenu(); trashCase(id); };
+  const tr = $("#tRestore"); if (tr) tr.onclick = () => { tr.disabled = true; restoreCase(id).then(() => renderCase(id, S.caseTab)); };
+  const tp = $("#tPurge"); if (tp) tp.onclick = () => purgeButton(tp, id);
+  document.addEventListener("click", S.menuCloser || (S.menuCloser = e => { const m = $("details.menu"); if (m && m.open && !m.contains(e.target)) m.open = false; }));
+}
+
+/** 頂端：簽約日、狀態標籤、頁籤上的件數 */
+function updateHeader(ctx) {
+  const c = byId(S.caseId); if (!c) return;
+  const v = c.values || {};
+  $("#chSign").textContent = v.sign ? `・簽約 ${v.sign.replace(/-/g, "/")}` : "・簽約日未填";
+  if (!ctx) { try { ctx = caseCtx(c); } catch { $("#chips").innerHTML = `<span class="chipx warn">缺少日期</span>`; return; } }
+  const open = ctx.list.filter(d => !d.done && d.kind !== "pay");
+  const late = open.filter(d => d.due < ctx.t).length, soon = open.filter(d => d.due >= ctx.t && d.due - ctx.t <= 3).length;
+  $("#chips").innerHTML = (late ? `<span class="chipx late">逾期 ${late} 項</span>` : "") + (soon ? `<span class="chipx soon">3 天內 ${soon} 項</span>` : "") + (!late && !soon ? `<span class="chipx ok">近期無到期</span>` : "");
+  const nOpen = ctx.list.filter(d => d.kind === "notice" && !d.done).length;
+  $("#tc-notices").textContent = nOpen ? ` ${nOpen}` : "";
+  $("#tc-progress").textContent = late ? ` ${late}` : "";
+  $("#tc-progress").className = "tcount" + (late ? " late" : "");
+  $("#tc-notices").className = "tcount" + (ctx.list.some(d => d.kind === "notice" && !d.done && d.due < ctx.t) ? " late" : "");
+}
+
+function updateCase() {
+  const c = byId(S.caseId); if (!c) return;
+  const tab = S.caseTab, body = $("#tabBody");
+  let ctx = null, err = null;
+  try { ctx = caseCtx(c); } catch (e) { err = e; }
+  updateHeader(ctx);
+  if (err && tab !== "settings") {
+    const miss = err instanceof MissingDate;
+    body.innerHTML = `<div class="warn"><b>${miss ? "缺少日期" : "計算錯誤"}</b><span>${esc(err.message)}${miss ? `。請到 <a href="#/case/${c.id}/settings">設定與契約</a> 填入，期限才算得出來。` : ""}</span></div>`;
+    return;
+  }
+  ({ overview: tabOverview, progress: tabProgress, gantt: tabGantt, notices: tabNotices, pay: tabPay, settings: tabSettings })[tab](c, ctx, body);
+}
+
+/* ----- 概況 ----- */
+function tabOverview(c, x, body) {
+  const { t, list, r, amt } = x;
+  const ms = r.items.filter(i => i.kind === "milestone");
+  const act = c.done || {};
+  const passed = ms.filter(m => act[m.id] || m.date < t).length;
+  const nextMs = ms.find(m => !act[m.id] && m.date >= t);
+  const nd = list.filter(d => !d.done && d.kind !== "pay").find(d => d.due < t) || list.find(d => !d.done && d.kind !== "pay" && d.due >= t);
+  const pi = r.pays.findIndex(p => !act["pay:" + p.id]);
+  const np = pi >= 0 ? r.pays[pi] : null;
+  const npAmt = np ? r.pays.reduce((s, p, k) => s + (p.date === np.date && !act["pay:" + p.id] ? (amt[k] || 0) : 0), 0) : 0;
+  const lateItems = list.filter(d => !d.done && d.kind !== "pay" && d.due < t);
+  const penSum = lateItems.reduce((s, d) => s + (penaltyFor(c, d, t)?.amount || 0), 0);
+  let h = `<div class="metrics">
+    <div class="metric"><div class="ml">下一個期限</div>${nd ? `<div class="mv">${esc(nd.label)}</div><div class="msub ${whenCls(nd.due - t)}">${fmt(nd.due, false).slice(5)}・${when(nd.due - t)}</div>` : `<div class="mv">無</div><div class="msub">所有期限都已完成</div>`}</div>
+    <div class="metric"><div class="ml">目前階段</div><div class="mv">${esc(nextMs ? nextMs.phase : "全部完成")}</div><div class="msub">里程碑 ${passed} / ${ms.length}</div></div>
+    <div class="metric"><div class="ml">下次請款</div>${np ? `<div class="mv num">${money(npAmt)} 元</div><div class="msub">${esc(np.cond)}・預估 ${fmt(np.date, false).slice(5)}</div>` : `<div class="mv">已全部請款</div><div class="msub">&nbsp;</div>`}</div>
+    <div class="metric"><div class="ml">違約金試算</div><div class="mv num ${penSum ? "left-late" : ""}">${money(penSum)} 元</div><div class="msub">${lateItems.length ? `逾期 ${lateItems.length} 項` : "目前沒有逾期"}</div></div>
+  </div>`;
+  // 要處理的事：14 天內與逾期的期限、請款；已過但還沒填實際日期的里程碑
+  const todo = list.filter(d => !d.done && d.due <= t + 14 && (d.kind !== "pay" || d.due >= t - 60)).map(d => ({ d, due: d.due }));
+  for (const m of ms) if (!act[m.id] && m.date <= t && m.id !== ms[0].id) todo.push({ m, due: m.date });
+  todo.sort((a, b) => a.due - b.due);
+  h += `<h2 class="sect">要處理的事</h2>`;
+  if (!todo.length) h += `<p class="empty">14 天內沒有要處理的事。</p>`;
+  else {
+    h += `<div class="todo">`;
+    for (const it of todo) {
+      if (it.m) { h += `<div class="todo-row"><span class="todo-when left-ok">${fmt(it.m.date, false).slice(5)}</span><span class="todo-what">${esc(it.m.name)}<span class="muted small">　已過預估日，請填實際日期</span></span><input type="date" class="actDate" data-key="${esc(it.m.id)}" aria-label="${esc(it.m.name)} 實際日期"></div>`; continue; }
+      const d = it.d, l = d.due - t, p = penaltyFor(c, d, t);
+      h += `<div class="todo-row${l < 0 ? " late" : ""}"><span class="todo-when ${d.kind === "pay" ? "left-ok" : whenCls(l, S.remindDays)}">${d.kind === "pay" ? fmt(d.due, false).slice(5) : when(l)}</span>
+        <span class="todo-what" title="${esc(d.basis || "")}">${kindTag(d.kind)} ${esc(d.label)}${p ? `<span class="left-late small num">　違約金試算 ${money(p.amount)} 元</span>` : ""}</span>
+        <button class="mini" data-done="${esc(d.key)}">${d.kind === "pay" ? "已請款" : "已交件"}</button></div>`;
+    }
+    h += `</div>`;
+  }
+  // 里程碑時間軸
+  h += `<h2 class="sect">里程碑</h2><div class="mstrip">${ms.map(m => {
+    const done = act[m.id] || m.date < t, isNext = nextMs && m.id === nextMs.id;
+    return `<div class="mstep${done ? " done" : ""}${isNext ? " next" : ""}" title="${esc(m.basis || "")}"><div class="mname">${esc(m.name)}</div><div class="mdate num">${fmt(m.date, false)}${act[m.id] ? " ✓" : ""}</div></div>`;
+  }).join("")}</div>`;
+  // 其他提醒
+  const notes = [];
+  if (r.missingYears.length) notes.push(`尚未匯入 ${r.missingYears.join("、")} 年的政府辦公日曆，這些年份只避開週六、日。`);
+  for (const it of r.items) if (it.riskIf && r.params[it.riskIf.param] > it.riskIf.gt) notes.push(`${esc(it.name)}預估 ${r.params[it.riskIf.param]} 天，超過 ${it.riskIf.gt} 天：${esc(it.basis || "")}`);
+  const od = overdueRule(c.setup, c.values);
+  if (od) notes.push(`逾期違約金每日 ${money(od.perDay)} 元；上限 ${Object.entries(od.caps).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、")} 元。`);
+  if (c.setup.pending?.length) notes.push(`契約有 ${c.setup.pending.length} 項空白待確認，見 <a href="#/case/${c.id}/settings">設定與契約</a>。`);
+  if (notes.length) h += `<ul class="notes">${notes.map(n => `<li>${n}</li>`).join("")}</ul>`;
+  body.innerHTML = h;
+  body.querySelectorAll("[data-done]").forEach(b => b.onclick = () => { b.disabled = true; markDone(c.id, b.dataset.done, todayIso()); });
+  body.querySelectorAll(".actDate").forEach(i => i.onchange = () => markDone(c.id, i.dataset.key, i.value));
+}
+
+/* ----- 進度與期限（合併表） ----- */
+function tabProgress(c, x, body) {
+  const { t, list, r, base } = x;
+  const act = c.done || {};
+  const byKey = Object.fromEntries(list.map(d => [d.key, d]));
+  const at = it => it.kind === "milestone" ? it.date : it.end;
+  const rows = [];   // { phase, html, done, hiddenKind }
+  const diffTxt = d => d === 0 ? "" : d > 0 ? `<span class="left-late">晚 ${d} 天</span>` : `<span class="left-done">早 ${-d} 天</span>`;
+  const row = (o) => `<tr class="${o.cls || ""}"><td data-l="項目" title="${esc(o.basis || "")}">${o.name}</td>
+    <td data-l="${o.dueLabel || "契約期限"}" class="num nowrap">${o.due}</td><td data-l="目前預估" class="num nowrap">${o.est}</td>
+    <td data-l="狀態" class="nowrap">${o.state}</td>
+    <td data-l="實際日期" class="nowrap"><input type="date" class="actDate" data-key="${esc(o.key)}" value="${esc(o.val || "")}" aria-label="實際日期"></td></tr>`;
+  for (const it of r.items) {
+    const b = base.byId[it.id], whoTag = it.who ? ` <span class="tag${it.who === "乙方" ? "" : " o"}">${it.who}</span>` : "";
+    if (it.kind === "periodic") {
+      if (!it.remind) continue;
+      for (const tk of it.ticks) {
+        const k = it.id + "@" + isoOf(tk).slice(0, 7), d = byKey[k]; if (!d) continue;
+        const near = tk <= t + 30;
+        rows.push({ phase: it.phase, done: !!d.done, monthly: !near && !d.done, html: row({ key: k, name: esc(d.label), basis: it.basis, due: fmt(d.due), est: "", state: stateOf(c, d, t), val: d.done, cls: d.done ? "doneRow" : d.due < t ? "late" : "" }) });
+      }
+      continue;
+    }
+    const isDeliv = it.remind && it.kind === "task";
+    const other = !isDeliv && it.kind === "task";
+    if (isDeliv) {
+      const d = byKey[it.id];
+      rows.push({ phase: it.phase, done: !!d.done, html: row({ key: it.id, name: esc(it.name) + whoTag, basis: it.basis, due: fmt(d.due), est: d.done ? "" : (it.end !== d.due ? fmt(it.end) : ""), state: stateOf(c, d, t), val: d.done, cls: d.done ? "doneRow" : d.due < t ? "late" : "" }) });
+    } else {
+      const cur = at(it), plan = at(b), a = act[it.id];
+      const fixedDate = it.kind === "milestone" && it.at && typeof it.at.ref === "string" && it.at.ref.startsWith("$") && !it.at.offset; // 簽約日、決標日本身
+      const nm = (it.kind === "milestone" ? `<b>${esc(it.name)}</b>` : esc(it.name)) + whoTag;
+      if (fixedDate) { rows.push({ phase: it.phase, done: true, html: `<tr class="doneRow"><td data-l="項目" title="${esc(it.basis || "")}">${nm}</td><td data-l="日期" class="num nowrap">${fmt(cur)}</td><td data-l="目前預估"></td><td data-l="狀態"><span class="left-done">已發生</span></td><td data-l="實際日期" class="small muted">在「設定與契約」修改</td></tr>` }); continue; }
+      rows.push({ phase: it.phase, done: !!a, other, html: row({ key: it.id, name: nm, basis: it.basis, dueLabel: "原訂", due: fmt(plan), est: a || cur === plan ? "" : fmt(cur), state: a ? `<span class="left-done">已發生</span> ${diffTxt(cur - plan)}` : (diffTxt(cur - plan) || '<span class="muted">—</span>'), val: a, cls: a ? "doneRow" : "" }) });
+    }
+    if (it.kind === "cycle" && it.remindFix) for (const [i] of it.segs.filter(s => s.who === "乙方").entries()) {
+      const d = byKey[it.id + "#fix" + (i + 1)]; if (!d) continue;
+      rows.push({ phase: it.phase, done: !!d.done, html: row({ key: d.key, name: `<span class="indent">${esc(d.label.replace(it.name + "：", ""))}</span>`, basis: it.basis, due: fmt(d.due), est: "", state: stateOf(c, d, t), val: d.done, cls: d.done ? "doneRow" : d.due < t ? "late" : "" }) });
+    }
+  }
+  const visible = rows.filter(o => (S.progDone || !o.done) && (S.progAll || !o.other) && (S.progMonthly || !o.monthly));
+  const hidDone = rows.filter(o => o.done).length, hidOther = rows.filter(o => o.other).length, hidMonthly = rows.filter(o => o.monthly).length;
+  let h = `<div class="toolbar">
+    <label class="chk"><input type="checkbox" id="fDone" ${S.progDone ? "checked" : ""}> 顯示已完成（${hidDone}）</label>
+    <label class="chk"><input type="checkbox" id="fOther" ${S.progAll ? "checked" : ""}> 顯示其他工項（${hidOther}）</label>
+    <label class="chk"><input type="checkbox" id="fMonthly" ${S.progMonthly ? "checked" : ""}> 顯示 30 天後的月報（${hidMonthly}）</label>
+    <span class="spacer"></span><span class="small muted">填實際日期後，後面的工項從實際日期重新推算；滑鼠移到項目上可看契約依據。</span></div>`;
+  h += `<div class="tablewrap"><table class="stack prog"><thead><tr><th>項目</th><th>契約期限／原訂</th><th>目前預估</th><th>狀態</th><th>實際日期</th></tr></thead><tbody>`;
+  let ph = null;
+  for (const o of visible) {
+    if (o.phase !== ph) { ph = o.phase; h += `<tr class="phrow"><td colspan="5">${esc(ph)}</td></tr>`; }
+    h += o.html;
+  }
+  if (!visible.length) h += `<tr><td colspan="5" class="empty">沒有未完成的項目。</td></tr>`;
+  body.innerHTML = h + `</tbody></table></div>`;
+  $("#fDone").onchange = e => { S.progDone = e.target.checked; updateCase(); };
+  $("#fOther").onchange = e => { S.progAll = e.target.checked; updateCase(); };
+  $("#fMonthly").onchange = e => { S.progMonthly = e.target.checked; updateCase(); };
+  body.querySelectorAll(".actDate").forEach(i => i.onchange = () => markDone(c.id, i.dataset.key, i.value));
+}
+function stateOf(c, d, t) {
+  if (d.done) return `<span class="left-done">已完成</span>`;
+  const p = penaltyFor(c, d, t);
+  return `<span class="${whenCls(d.due - t)}">${when(d.due - t)}</span>${p ? `<div class="small left-late num">違約金 ${money(p.amount)}</div>` : ""}`;
+}
+
+/* ----- 甘特圖 ----- */
+function tabGantt(c, x, body) {
+  body.innerHTML = `<div class="toolbar">
+      <label class="small muted" for="zoom">比例</label>
+      <select id="zoom"><option value="5" ${S.ppd === 5 ? "selected" : ""}>細（週）</option><option value="3" ${S.ppd === 3 ? "selected" : ""}>標準</option><option value="1.6" ${S.ppd === 1.6 ? "selected" : ""}>總覽（全期）</option></select>
+      <span class="spacer"></span>
+      <select id="pdfSize" aria-label="紙張"><option value="A3">A3 橫式</option><option value="A4">A4 橫式</option></select>
+      <button id="pdf">匯出 PDF</button></div>
+    <div class="legend">
+      <span><i class="sw b"></i>乙方工作</span><span><i class="sw l"></i>乙方持續性／視需要</span><span><i class="sw o"></i>甲方審查／外部機關</span>
+      <span><i class="sw r"></i>時程風險</span><span><i class="dm"></i>里程碑</span><span><i class="dm p"></i>請款節點</span><span>紅線：今天</span></div>
+    <div class="gwrap" id="gantt"></div>`;
+  renderGantt($("#gantt"), x.r, { ppd: S.ppd, today: x.t, done: c.done || {} });
+  $("#zoom").onchange = e => { S.ppd = Number(e.target.value) || 3; updateCase(); };
+  $("#pdf").onclick = () => window.open(location.pathname + "#/print/" + c.id + "?size=" + $("#pdfSize").value, "_blank");
+}
+
+/* ----- 修正通知 ----- */
+function tabNotices(c, x, body) {
+  const s = c.setup, t = x.t, id = c.id;
+  body.innerHTML = `<p class="small muted">收到甲方要求修改的通知時記在這裡，系統依契約算出應交日（通知送達次日起算，末日遇休息日順延）。</p>
     <form class="nform" id="nform" autocomplete="off">
-      <div><label for="nType">送審資料</label><select id="nType">${(s.noticeTypes || [{ k: "other", name: "其他" }]).map(t => `<option value="${esc(t.k)}">${esc(t.name)}${t.days ? `（${t.days} 日）` : "（依甲方期限）"}</option>`).join("")}</select></div>
-      <div><label for="nLabel">說明／甲方文號（選填）</label><input id="nLabel" maxlength="80" placeholder="例：大鄉建字第 115xxxx 號"></div>
+      <div><label for="nType">送審資料</label><select id="nType">${(s.noticeTypes || [{ k: "other", name: "其他" }]).map(n => `<option value="${esc(n.k)}">${esc(n.name)}${n.days ? `（${n.days} 日）` : "（依甲方期限）"}</option>`).join("")}</select></div>
+      <div><label for="nLabel">說明／甲方文號（選填）</label><input id="nLabel" maxlength="80" placeholder="大鄉建字第 1150001234 號"></div>
       <div><label for="nDate">通知送達日</label><input id="nDate" type="date" required value="${todayIso()}"></div>
       <div><label for="nDays">期限（日）</label><input id="nDays" type="number" min="1" step="1" required></div>
       <div><button class="primary" type="submit">新增</button></div>
       <div class="basis"><span id="nBasis"></span> · 應交日 <b class="num" id="nPreview">—</b></div>
     </form>
-    <div class="tablewrap" id="ntbl" style="margin-top:10px"></div></section>
-  <section class="card"><button type="button" class="foldhead" id="pToggle" aria-expanded="false" aria-controls="pBody"><span class="caret">▸</span> 排程參數 <span class="small muted" id="pSummary"></span></button>
-    <div id="pBody" hidden style="margin-top:12px"><div class="params" id="fees" style="margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--line)"></div><div class="params" id="params"></div></div>
-    <div class="row2" style="margin-top:12px">
-      <label class="small muted" for="zoom">甘特圖比例</label>
-      <select id="zoom"><option value="5">細（週）</option><option value="3" selected>標準</option><option value="1.6">總覽（全期）</option></select>
-      <button id="copy">複製工項表（可貼到 Excel）</button>
-      <select id="pdfSize" aria-label="紙張"><option value="A3">A3 橫式</option><option value="A4">A4 橫式</option></select>
-      <button id="pdf">匯出甘特圖 PDF</button>
-      <button id="dl-json">下載設定檔</button>
-      <span class="spacer"></span>
-      ${isTrashed(c) ? "" : `<button id="close">${(c.status || "active") === "active" ? "結案" : "重新開啟"}</button>`}
-    </div></section>
-  <section><div class="legend">
-    <span><i class="sw b"></i>乙方工作</span><span><i class="sw l"></i>乙方持續性／視需要</span><span><i class="sw o"></i>甲方審查／外部機關</span>
-    <span><i class="sw r"></i>時程風險</span><span><i class="dm"></i>里程碑</span><span><i class="dm p"></i>請款節點</span></div>
-    <div class="gwrap" id="gantt"></div></section>
-  <section class="card"><h2>請款時程</h2><div class="tablewrap" id="pay"></div></section>
-  <section class="card"><h2>契約備註</h2><div id="memo"></div></section>`;
-  S.ppd = 3;
-  renderParams(c);
-  bindCase(c);
-  updateCase();
-}
-
-function renderFees(c) {
-  const box = $("#fees"); if (!box) return;
-  const f = fees(c.setup, c.values);
-  const field = (k, label, v, def, show) => show ? `<div class="param"><label for="f-${k}"><span>${label}（元）</span><span class="chip c">契約</span></label>
-    <input id="f-${k}" type="number" min="0" step="1" inputmode="numeric" value="${v ?? ""}" placeholder="${def ?? ""}">
-    <div class="hint">${def != null ? `依契約試算 ${money(def)}` : "請填金額"}${v !== def && def != null && v != null ? "・已修改" : ""}</div></div>` : "";
-  box.innerHTML = field("feeDesign", "規劃設計費", f.design, f.defDesign, true) + field("feeSupervise", "監造費", f.supervise, f.defSupervise, f.sShare > 0) +
-    `<div class="param"><label><span>服務費合計（元）</span></label><div class="num" id="feeTotal" style="font-size:16px;padding:6px 0">${money(f.total)}</div><div class="hint">請款金額、違約金依此計算</div></div>`;
-  box.querySelectorAll("input").forEach(i => i.addEventListener("input", ev => {
-    const cur = byId(S.caseId); cur.values = cur.values || {};
-    const k = ev.target.id.slice(2);
-    if (ev.target.value === "") delete cur.values[k]; else cur.values[k] = Math.max(0, Math.round(Number(ev.target.value)));
-    $("#feeTotal").textContent = money(fees(cur.setup, cur.values).total);
-    updateCase();
-    clearTimeout(S.pt); S.pt = setTimeout(() => save(byId(S.caseId)), 700);
-  }));
-}
-
-function renderParams(c) {
-  renderFees(c);
-  const box = $("#params"); box.innerHTML = "";
-  for (const f of paramsWithStd(c.setup)) {
-    const v = (c.values || {})[f.k] ?? f.default ?? "";
-    const w = document.createElement("div"); w.className = "param";
-    const unit = f.type === "date" ? "" : f.unit || (f.k === "rounds" ? "（回）" : "（日）");
-    w.innerHTML = `<label for="p-${f.k}"><span>${esc(f.label)}${unit}</span><span class="chip ${TAG[f.tag] || "a"}">${esc(f.tag || "假設")}</span></label>
-      <input id="p-${f.k}" type="${f.type === "date" ? "date" : "number"}" ${f.type === "date" ? "" : `min="${f.min ?? 0}" ${f.max != null ? `max="${f.max}"` : ""} step="1" inputmode="numeric"`} value="${esc(v)}">
-      <div class="hint">${esc(f.hint || "")}${f.type !== "date" && v !== f.default ? ` · 契約預設 ${esc(f.default)}` : ""}</div>`;
-    box.appendChild(w);
-    w.querySelector("input").addEventListener("input", ev => {
-      const cur = byId(S.caseId); cur.values = cur.values || {};
-      cur.values[f.k] = f.type === "date" ? ev.target.value : Number(ev.target.value);
-      updateCase();
-      clearTimeout(S.pt); S.pt = setTimeout(() => save(byId(S.caseId)), 700);
+    <div class="tablewrap" id="ntbl" style="margin-top:14px"></div>`;
+  const ns = x.list.filter(d => d.kind === "notice").sort((a, b) => (!!a.done - !!b.done) || a.due - b.due);
+  if (!ns.length) $("#ntbl").innerHTML = `<p class="empty">尚無修正通知。</p>`;
+  else {
+    let n = `<table class="stack"><thead><tr><th>送審資料</th><th>通知送達日</th><th class="r">期限</th><th>應交日</th><th>狀態</th><th>交件日</th><th></th></tr></thead><tbody>`;
+    for (const d of ns) n += `<tr class="${d.done ? "doneRow" : d.due < t ? "late" : ""}"><td data-l="送審資料" title="${esc(d.basis || "")}">${esc(d.notice.name)}${d.notice.label ? `<div class="tbasis">${esc(d.notice.label)}</div>` : ""}</td>
+      <td data-l="送達日" class="num nowrap">${fmt(dayOf(d.notice.notice))}</td><td data-l="期限" class="r num">${esc(d.notice.days)} 日</td><td data-l="應交日" class="num nowrap"><b>${fmt(d.due)}</b></td><td data-l="狀態" class="nowrap">${stateOf(c, d, t)}</td>
+      <td data-l="交件日" class="nowrap"><input type="date" class="actDate" data-key="${esc(d.key)}" value="${esc(d.done || "")}" aria-label="交件日"></td>
+      <td data-l="" class="nowrap"><button class="mini danger" data-ndel="${esc(d.notice.id)}">刪除</button></td></tr>`;
+    $("#ntbl").innerHTML = n + "</tbody></table>";
+    $("#ntbl").querySelectorAll(".actDate").forEach(i => i.onchange = () => markDone(id, i.dataset.key, i.value));
+    $("#ntbl").querySelectorAll("[data-ndel]").forEach(b => b.onclick = () => {
+      if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "確定？"; return; }
+      const y = structuredClone(byId(id)); y.notices = y.notices.filter(q => q.id !== b.dataset.ndel); save(y);
     });
   }
-}
-
-function paramsOpen(v) {
-  try { if (v === undefined) return localStorage.getItem("ps-params-open") === "1"; localStorage.setItem("ps-params-open", v ? "1" : "0"); } catch {}
-  return !!v;
-}
-function setParamsFold(open) {
-  const b = $("#pToggle"); if (!b) return;
-  $("#pBody").hidden = !open;
-  b.setAttribute("aria-expanded", open ? "true" : "false");
-  b.querySelector(".caret").textContent = open ? "▾" : "▸";
-}
-function paramSummary(c) {
-  const el = $("#pSummary"); if (!el) return;
-  const v = c.values || {}, f = fees(c.setup, v);
-  const d = k => v[k] ? v[k].replace(/-/g, "/") : "未填";
-  el.textContent = `簽約日 ${d("sign")}・決標日 ${d("award")}・服務費合計 ${money(f.total)} 元（點開可修改金額、日期與天數）`;
-}
-
-function bindCase(c) {
-  const id = c.id;
-  setParamsFold(paramsOpen());
-  paramSummary(c);
-  $("#pToggle").onclick = () => { const open = $("#pBody").hidden; paramsOpen(open); setParamsFold(open); };
-  $("#cOwner").onchange = e => { const x = structuredClone(byId(id)); x.owner = e.target.value; save(x); };
-  $("#zoom").onchange = e => { S.ppd = Number(e.target.value) || 3; updateCase(); };
-  $("#copy").onclick = () => {
-    let r; try { ({ r } = computeCase(byId(id), S.CAL)); } catch (e) { return toast(e.message); }
-    const lines = [["階段", "工項", "負責", "開始日", "結束日", "天數", "契約依據"].join("\t")].concat(toRows(r).map(x => [x.phase, x.name, x.kind === "milestone" ? "里程碑" : x.who, x.start, x.end, x.days, x.basis].join("\t")));
-    navigator.clipboard.writeText(lines.join("\n")).then(() => toast("已複製，可直接貼到 Excel"), () => toast("瀏覽器不允許複製"));
-  };
-  $("#dl-json").onclick = () => {
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(byId(id).setup, null, 2)], { type: "application/json" }));
-    a.download = (byId(id).setup.case.name || "案件").replace(/[\\/:*?"<>|]/g, "") + ".json"; a.click();
-  };
-  const cl = $("#close"); if (cl) cl.onclick = () => { const x = structuredClone(byId(id)); x.status = (x.status || "active") === "active" ? "closed" : "active"; save(x).then(() => renderCase(id)); };
-  $("#pdf").onclick = () => window.open(location.pathname + "#/print/" + id + "?size=" + $("#pdfSize").value, "_blank");
-  const del = $("#del"); if (del) del.onclick = () => { del.disabled = true; trashCase(id); };
-  const tr = $("#tRestore"); if (tr) tr.onclick = () => { tr.disabled = true; restoreCase(id).then(() => renderCase(id)); };
-  const tp = $("#tPurge"); if (tp) tp.onclick = () => { purgeButton(tp, id); };
-  // 修正通知
   const sel = $("#nType"), nDate = $("#nDate"), nDays = $("#nDays");
   const sync = fromSel => {
-    const t = (byId(id).setup.noticeTypes || []).find(x => x.k === sel.value) || {};
-    if (fromSel) { nDays.value = t.days || ""; nDays.placeholder = t.days ? "" : "依通知填寫"; }
-    $("#nBasis").textContent = t.basis || "";
+    const tp = (byId(id).setup.noticeTypes || []).find(q => q.k === sel.value) || {};
+    if (fromSel) { nDays.value = tp.days || ""; nDays.placeholder = tp.days ? "" : "依通知填寫"; }
+    $("#nBasis").textContent = tp.basis || "";
     const d = Number(nDays.value);
     let pv = "—";
     if (nDate.value && d > 0) { const cal = calendarFor(byId(id).setup, S.CAL); pv = fmt(noticeDue({ type: sel.value, notice: nDate.value, days: d }, byId(id).setup, cal)); }
@@ -467,130 +591,83 @@ function bindCase(c) {
     const d = Math.round(Number(nDays.value));
     if (!nDate.value) return toast("請填通知送達日");
     if (!(d >= 1)) { nDays.focus(); return toast("請依甲方通知填入期限天數"); }
-    const x = structuredClone(byId(id)); x.notices = x.notices || [];
-    const t = (x.setup.noticeTypes || []).find(y => y.k === sel.value) || {};
-    x.notices.push({ id: "n" + Date.now().toString(36), type: sel.value, name: t.name || "修正通知", label: $("#nLabel").value.trim().slice(0, 80), notice: nDate.value, days: d, submittedOn: "", created: new Date().toISOString() });
-    $("#nLabel").value = "";
-    save(x).then(() => toast("已新增修正通知"));
+    const y = structuredClone(byId(id)); y.notices = y.notices || [];
+    const tp = (y.setup.noticeTypes || []).find(q => q.k === sel.value) || {};
+    y.notices.push({ id: "n" + Date.now().toString(36), type: sel.value, name: tp.name || "修正通知", label: $("#nLabel").value.trim().slice(0, 80), notice: nDate.value, days: d, submittedOn: "", created: new Date().toISOString() });
+    document.activeElement?.blur?.();
+    save(y).then(() => toast("已新增修正通知"));
   };
 }
 
-function updateCase() {
-  const c = byId(S.caseId); if (!c) return;
-  paramSummary(c);
-  const t = today();
-  let r, list, cal;
-  let base;
-  try { ({ list, r, cal } = deadlines(c, S.CAL)); base = computeCase(c, S.CAL, true).base; }
-  catch (e) {
-    const miss = e instanceof MissingDate;
-    $("#keys").innerHTML = ""; $("#dl").innerHTML = ""; $("#prog").innerHTML = ""; $("#gantt").innerHTML = ""; $("#pay").innerHTML = "";
-    $("#warns").innerHTML = `<div class="warn"><b>${miss ? "缺少日期" : "計算錯誤"}</b><span>${esc(e.message)}${miss ? "：請在下方「排程參數」填入，期限才算得出來。" : ""}</span></div>`;
-    return;
-  }
-  const B = id => r.byId[id];
-  const amt = payAmounts(c.setup, c.values);
-
-  // 關鍵日期
-  const keys = r.items.filter(i => i.kind === "milestone").map(i => {
-    const pct = i.pay ? r.pays.filter(p => p.date === i.date).reduce((a, p) => a + p.pct, 0) : 0;
-    const amt2 = i.pay ? r.pays.reduce((a, p, k) => a + (p.date === i.date ? (amt[k] || 0) : 0), 0) : 0;
-    return `<div class="key${i.pay ? " pay" : ""}"><div class="k">${esc(i.name)}</div><div class="v">${fmt(i.date)}</div><div class="d">${pct ? `請款 ${Math.round(pct * 10) / 10}%${amt2 ? "・" + money(amt2) + " 元" : ""}` : "簽約後第 " + (i.date - r.sign + 1) + " 天"}</div></div>`;
+/* ----- 請款 ----- */
+function tabPay(c, x, body) {
+  const { r, amt } = x, act = c.done || {};
+  const fe = fees(c.setup, c.values);
+  let got = 0;
+  let p = `<div class="tablewrap"><table class="stack"><thead><tr><th>期別</th><th>請款條件</th><th class="r">比例</th><th class="r">金額（元）</th><th>預估請款日</th><th>預估入帳日</th><th>實際請款日</th></tr></thead><tbody>`;
+  r.pays.forEach((y, i) => {
+    const k = "pay:" + y.id, dn = act[k];
+    if (dn) got += amt[i] || 0;
+    p += `<tr class="${dn ? "doneRow" : ""}"><td data-l="期別" class="nowrap" title="${esc(y.basis || "")}">${esc(y.name)}</td><td data-l="條件">${esc(y.cond)}</td><td data-l="比例" class="r num">${y.pct}%</td><td data-l="金額" class="r num">${money(amt[i])}</td>
+      <td data-l="預估請款" class="num nowrap">${fmt(y.date)}${y.monthly ? " 起每月" : ""}</td><td data-l="預估入帳" class="num nowrap">${y.monthly ? "—" : fmt(y.receiveDate)}</td>
+      <td data-l="實際請款" class="nowrap"><input type="date" class="actDate" data-key="${k}" value="${esc(dn || "")}" aria-label="實際請款日"></td></tr>`;
   });
-  $("#keys").innerHTML = keys.join("");
+  p += `</tbody></table></div>`;
+  body.innerHTML = `<div class="metrics">
+      <div class="metric"><div class="ml">服務費合計</div><div class="mv num">${money(fe.total)} 元</div><div class="msub">規劃設計 ${money(fe.design)}・監造 ${money(fe.supervise)}</div></div>
+      <div class="metric"><div class="ml">已請款</div><div class="mv num">${money(got)} 元</div><div class="msub">${fe.total ? Math.round(got / fe.total * 100) : 0}%</div></div>
+      <div class="metric"><div class="ml">未請款</div><div class="mv num">${money((fe.total || 0) - got)} 元</div><div class="msub">金額在「設定與契約」修改</div></div>
+    </div>` + p;
+  body.querySelectorAll(".actDate").forEach(i => i.onchange = () => markDone(c.id, i.dataset.key, i.value));
+}
 
-  // 警示
-  const w = [];
-  for (const d of list.filter(d => !d.done && d.kind !== "pay" && d.due - t <= 3)) {
-    const p = penaltyFor(c, d, t);
-    w.push(`<div class="warn"><b>${d.due < t ? "逾期" : d.due === t ? "今天到期" : "即將到期"}</b><span>${esc(d.label)}：應於 ${fmt(d.due)} 前完成，${leftText(d.due - t)}${p ? `，違約金試算 <b class="num">${money(p.amount)}</b> 元（${esc(p.text)}）` : ""}。</span></div>`);
-  }
-  if (r.missingYears.length) w.push(`<div class="warn note"><b>辦公日曆</b><span>尚未匯入 ${r.missingYears.join("、")} 年的政府辦公日曆，這些年份只避開週六、日。</span></div>`);
-  for (const it of r.items) if (it.riskIf && r.params[it.riskIf.param] > it.riskIf.gt) w.push(`<div class="warn"><b>時程風險</b><span>${esc(it.name)}預估 ${r.params[it.riskIf.param]} 天，超過 ${it.riskIf.gt} 天。${esc(it.basis || "")}</span></div>`);
-  const od = overdueRule(c.setup, c.values);
-  if (od) w.push(`<div class="warn info"><b>違約金</b><span>逾期每日 <b class="num">${money(od.perDay)}</b> 元；上限 ${Object.entries(od.caps).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、")} 元。</span></div>`);
-  $("#warns").innerHTML = w.join("");
+/* ----- 設定與契約 ----- */
+function tabSettings(c, x, body) {
+  const s = c.setup;
+  const part = (tt, a) => a?.length ? `<h3>${tt}</h3><ul>${a.map(y => `<li>${esc(y.clause ? y.clause + "：" : "")}${esc(y.text)}</li>`).join("")}</ul>` : "";
+  body.innerHTML = `<h2 class="sect">金額</h2><div class="params" id="fees"></div>
+    <h2 class="sect">日期與天數</h2><p class="small muted">改了會自動儲存，所有日期立即重算。標籤：契約＝條文規定、假設＝預估值、待確認＝契約空白。</p><div class="params" id="params"></div>
+    <h2 class="sect">契約</h2><div class="memo"><p>${esc(s.contract?.title || "")}（${esc(s.contract?.version || "")}）・契約檔：${esc(s.contract?.file || "—")}${s.contract?.convertedOn ? `・轉換日 ${esc(s.contract.convertedOn)}` : ""}</p>
+    ${(part("契約空白、需向甲方確認", s.pending) + part("刪除線（甲方刪除、不適用）", s.struck) + part("與工程會範本不同之處", s.changes)) || `<p class="empty">無備註</p>`}</div>`;
+  renderFees(c);
+  renderParams(c);
+}
 
-  // 實際進度
-  {
-    const show = it => it.kind !== "periodic" && (S.progAll || it.kind === "milestone" || it.kind === "cycle" || it.remind);
-    const at = it => it.kind === "milestone" ? it.date : it.end;
-    let ph = null, rows = "", hidden = 0;
-    for (const it of r.items) {
-      if (it.kind === "periodic") continue;
-      if (!show(it)) { hidden++; continue; }
-      if (it.phase !== ph) { ph = it.phase; rows += `<tr><td colspan="5" style="background:var(--bg);font-weight:700">${esc(ph)}</td></tr>`; }
-      const b = base.byId[it.id], cur = at(it), plan = at(b), diff = cur - plan;
-      const act = (c.done || {})[it.id] || "";
-      rows += `<tr><td data-l="項目">${it.kind === "milestone" ? "<b>" + esc(it.name) + "</b>" : esc(it.name)}${it.who ? ` <span class="tag${it.who === "乙方" ? "" : " o"}">${it.who}</span>` : ""}</td>
-        <td data-l="原訂" class="num nowrap">${fmt(plan)}</td>
-        <td data-l="目前預估" class="num nowrap">${act ? '<span class="left-done">已發生</span>' : fmt(cur)}</td>
-        <td data-l="${it.kind === "milestone" ? "實際日期" : "實際完成日"}" class="nowrap"><input type="date" class="actDate" data-key="${esc(it.id)}" value="${esc(act)}"></td>
-        <td data-l="差異" class="nowrap num">${diff === 0 ? '<span class="muted">—</span>' : diff > 0 ? `<span class="left-late">晚 ${diff} 天</span>` : `<span class="left-done">早 ${-diff} 天</span>`}</td></tr>`;
-    }
-    $("#prog").innerHTML = `<table class="stack"><thead><tr><th>項目</th><th>原訂</th><th>目前預估</th><th>實際日期</th><th>差異</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="row2" style="margin-top:8px"><button class="mini" id="progAll">${S.progAll ? "只顯示里程碑與繳交項目" : `顯示全部工項（另 ${hidden} 項）`}</button></div>`;
-    $("#progAll").onclick = () => { S.progAll = !S.progAll; updateCase(); };
-    $("#prog").querySelectorAll(".actDate").forEach(i => i.onchange = () => markDone(c.id, i.dataset.key, i.value));
-  }
+function renderFees(c) {
+  const box = $("#fees"); if (!box) return;
+  const f = fees(c.setup, c.values);
+  const field = (k, label, v, def, show) => show ? `<div class="param"><label for="f-${k}"><span>${label}（元）</span></label>
+    <input id="f-${k}" type="number" min="0" step="1" inputmode="numeric" value="${v ?? ""}" placeholder="${def ?? ""}">
+    <div class="hint">${def != null ? `依契約試算 ${money(def)}` : "請填金額"}${v !== def && def != null && v != null ? "・已修改" : ""}</div></div>` : "";
+  box.innerHTML = field("feeDesign", "規劃設計費", f.design, f.defDesign, true) + field("feeSupervise", "監造費", f.supervise, f.defSupervise, f.sShare > 0) +
+    `<div class="param"><label><span>服務費合計（元）</span></label><div class="num" id="feeTotal" style="font-size:16px;padding:6px 0">${money(f.total)}</div><div class="hint">請款金額、違約金依此計算</div></div>`;
+  box.querySelectorAll("input").forEach(i => i.addEventListener("input", ev => {
+    const cur = byId(S.caseId); cur.values = cur.values || {};
+    const k = ev.target.id.slice(2);
+    if (ev.target.value === "") delete cur.values[k]; else cur.values[k] = Math.max(0, Math.round(Number(ev.target.value)));
+    $("#feeTotal").textContent = money(fees(cur.setup, cur.values).total);
+    updateHeader();
+    clearTimeout(S.pt); S.pt = setTimeout(() => save(byId(S.caseId)), 700);
+  }));
+}
 
-  // 期限表
-  let h = `<table class="stack"><thead><tr><th>項目</th><th>應交日</th><th>狀態</th><th class="r">違約金試算</th><th>實際完成日</th></tr></thead><tbody>`;
-  const open = list.filter(d => !d.done), closed = list.filter(d => d.done);
-  const near = open.filter(d => S.showAll || d.due <= t + 60);
-  const shown = near.concat(S.showDone ? closed : []);
-  if (!shown.length) h += `<tr><td colspan="5" class="empty">60 天內沒有未完成的期限。</td></tr>`;
-  for (const d of shown) {
-    const p = penaltyFor(c, d, t);
-    h += `<tr class="${d.done ? "doneRow" : d.due < t ? "late" : ""}"><td data-l="項目"><div>${kindTag(d.kind)} ${esc(d.label)}${d.estimate ? ' <span class="tbasis">（預估）</span>' : ""}<div class="tbasis">${esc(d.basis || "")}</div></div></td>
-      <td data-l="應交日" class="nowrap num">${fmt(d.due)}</td><td data-l="狀態" class="nowrap">${leftText(d.due - t, d.done)}</td>
-      <td data-l="違約金" class="r num nowrap">${p ? money(p.amount) : "—"}</td>
-      <td data-l="完成日" class="nowrap"><input type="date" class="doneDate" data-key="${esc(d.key)}" value="${esc(d.done || "")}"> ${d.done ? "" : `<button class="mini" data-today="${esc(d.key)}">今天</button>`}</td></tr>`;
-  }
-  const more = open.length - near.length;
-  h += `</tbody></table><div class="row2" style="margin-top:8px">` +
-    (more > 0 ? `<button class="mini" id="showAll">顯示 60 天後的期限（${more} 項）</button>` : (S.showAll ? `<button class="mini" id="showAll">只顯示 60 天內</button>` : "")) +
-    (closed.length ? `<button class="mini" id="showDone">${S.showDone ? "隱藏" : "顯示"}已完成（${closed.length} 項）</button>` : "") + `</div>`;
-  $("#dl").innerHTML = h;
-  const sa = $("#showAll"); if (sa) sa.onclick = () => { S.showAll = !S.showAll; updateCase(); };
-  const sd = $("#showDone"); if (sd) sd.onclick = () => { S.showDone = !S.showDone; updateCase(); };
-  $("#dl").querySelectorAll(".doneDate").forEach(i => i.onchange = () => markDone(c.id, i.dataset.key, i.value));
-  $("#dl").querySelectorAll("[data-today]").forEach(b => b.onclick = () => markDone(c.id, b.dataset.today, todayIso()));
-
-  // 修正通知表
-  const ns = list.filter(d => d.kind === "notice");
-  if (!ns.length) $("#ntbl").innerHTML = `<p class="empty">尚無修正通知。</p>`;
-  else {
-    let n = `<table><thead><tr><th>送審資料</th><th>通知送達日</th><th class="r">期限</th><th>應交日</th><th>狀態</th><th></th></tr></thead><tbody>`;
-    for (const d of ns) n += `<tr class="${d.done ? "doneRow" : d.due < t ? "late" : ""}"><td>${esc(d.notice.name)}${d.notice.label ? `<div class="tbasis">${esc(d.notice.label)}</div>` : ""}</td>
-      <td class="num nowrap">${fmt(dayOf(d.notice.notice))}</td><td class="r num">${esc(d.notice.days)} 日</td><td class="num nowrap"><b>${fmt(d.due)}</b></td><td class="nowrap">${leftText(d.due - t, d.done)}</td>
-      <td class="nowrap"><button class="mini danger" data-ndel="${esc(d.notice.id)}">刪除</button></td></tr>`;
-    $("#ntbl").innerHTML = n + "</tbody></table>";
-    $("#ntbl").querySelectorAll("[data-ndel]").forEach(b => b.onclick = () => {
-      if (b.dataset.armed !== "1") { b.dataset.armed = "1"; b.textContent = "確定？"; return; }
-      const x = structuredClone(byId(c.id)); x.notices = x.notices.filter(n => n.id !== b.dataset.ndel); save(x);
+function renderParams(c) {
+  const box = $("#params"); if (!box) return; box.innerHTML = "";
+  for (const f of paramsWithStd(c.setup)) {
+    const v = (c.values || {})[f.k] ?? f.default ?? "";
+    const w = document.createElement("div"); w.className = "param";
+    const unit = f.type === "date" ? "" : f.unit || (f.k === "rounds" ? "（回）" : "（日）");
+    w.innerHTML = `<label for="p-${f.k}"><span>${esc(f.label)}${unit}</span><span class="chip ${TAG[f.tag] || "a"}">${esc(f.tag || "假設")}</span></label>
+      <input id="p-${f.k}" type="${f.type === "date" ? "date" : "number"}" ${f.type === "date" ? "" : `min="${f.min ?? 0}" ${f.max != null ? `max="${f.max}"` : ""} step="1" inputmode="numeric"`} value="${esc(v)}">
+      <div class="hint">${esc(f.hint || "")}${f.type !== "date" && v !== f.default ? ` · 契約預設 ${esc(f.default)}` : ""}</div>`;
+    box.appendChild(w);
+    w.querySelector("input").addEventListener("input", ev => {
+      const cur = byId(S.caseId); cur.values = cur.values || {};
+      cur.values[f.k] = f.type === "date" ? ev.target.value : Number(ev.target.value);
+      updateHeader();
+      clearTimeout(S.pt); S.pt = setTimeout(() => save(byId(S.caseId)), 700);
     });
   }
-
-  // 甘特圖
-  renderGantt($("#gantt"), r, { ppd: S.ppd, today: t, done: c.done || {} });
-
-  // 請款
-  let p = `<table><thead><tr><th>期別</th><th>請款條件</th><th class="r">比例</th><th class="r">金額（元）</th><th>預估請款日</th><th>預估入帳日</th><th>實際請款</th><th>依據</th></tr></thead><tbody>`;
-  r.pays.forEach((x, i) => {
-    const k = "pay:" + x.id, dn = (c.done || {})[k];
-    p += `<tr><td class="nowrap">${esc(x.name)}</td><td>${esc(x.cond)}</td><td class="r num">${x.pct}%</td><td class="r num">${money(amt[i])}</td>
-      <td class="num nowrap">${fmt(x.date)}${x.monthly ? " 起每月" : ""}</td><td class="num nowrap">${x.monthly ? "—" : fmt(x.receiveDate)}</td>
-      <td class="nowrap"><input type="date" class="doneDate" data-key="${k}" value="${esc(dn || "")}"></td><td class="tbasis">${esc(x.basis || "")}</td></tr>`;
-  });
-  const fe = fees(c.setup, c.values);
-  p += `<tr><td colspan="3"><b>合計</b></td><td class="r num"><b>${money(fe.total)}</b></td><td colspan="4" class="tbasis">規劃設計費 ${money(fe.design)}、監造費 ${money(fe.supervise)}（${Object.entries(stageAmounts(c.setup, c.values) || {}).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、")}）</td></tr>`;
-  $("#pay").innerHTML = p + "</tbody></table>";
-  $("#pay").querySelectorAll(".doneDate").forEach(i => i.onchange = () => markDone(c.id, i.dataset.key, i.value));
-
-  // 契約備註
-  const s = c.setup, part = (t, a) => a?.length ? `<h2 style="margin-top:8px">${t}</h2><ul>${a.map(x => `<li>${esc(x.clause ? x.clause + "：" : "")}${esc(x.text)}</li>`).join("")}</ul>` : "";
-  $("#memo").innerHTML = (part("契約空白、需向甲方確認", s.pending) + part("刪除線（甲方刪除、不適用）", s.struck) + part("與工程會範本不同之處", s.changes)) || `<p class="empty">無</p>`;
 }
 
 /* ---------------- 甘特圖列印（另存 PDF） ---------------- */
@@ -651,7 +728,7 @@ function renderSettings() {
     <div class="row2"><input id="tName" placeholder="姓名" maxlength="20"><button class="primary" id="tAdd">新增</button></div>
     <ul id="tList">${S.team.map((t, i) => `<li>${esc(t)} <button class="mini danger" data-tdel="${i}">移除</button></li>`).join("") || '<li class="muted">尚無成員</li>'}</ul></section>
   <section class="card"><h2>繳交提醒</h2>
-    <p class="small muted">要繳交的項目（送件期限、修正、月報、修正通知）從到期前幾天開始，在每一頁上方顯示提醒；已逾期的會一直顯示到標記完成。全團隊共用這個設定。</p>
+    <p class="small muted">要繳交的項目（送件期限、修正、月報、修正通知）從到期前幾天開始，在上方「總覽」旁顯示件數（紅色＝有逾期），瀏覽器分頁標題也會顯示。全團隊共用這個設定。</p>
     <div class="row2"><label>到期前 <input type="number" id="rDays" min="0" max="30" step="1" value="${S.remindDays}" style="width:70px"> 天開始提醒</label><button class="primary" id="rSave">儲存</button></div></section>
   <section class="card"><h2>資料儲存</h2>
     ${local ? `<p>目前是<b>單機試用</b>：資料只存在這台電腦的瀏覽器。要讓團隊共用，請照 Claude 提供的步驟建立 Firebase，再把設定交給 Claude 更新系統。</p>

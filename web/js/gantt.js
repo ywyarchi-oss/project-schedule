@@ -55,9 +55,11 @@ export function renderGantt(box, r, opt = {}) {
     const tagCls = t.who === "乙方" ? "tag" : "tag o";
     const isDone = done[t.id];
     const meta = t.kind === "milestone" ? fmt(t.date) : `${short(t.start)} – ${md(t.end)} · ${t.end - t.start + 1} 天`;
-    row.appendChild(el("div", "left",
+    const lc = el("div", "left",
       `<div class="tname">${esc(t.name)}${t.who ? `<span class="${tagCls}">${t.who}</span>` : ""}${isDone ? `<span class="tag ok">✓ ${esc(isDone.slice(5).replace("-", "/"))}</span>` : ""}</div>` +
-      `<div class="tmeta">${meta}</div><div class="tbasis">${esc(t.basis)}</div>`));
+      `<div class="tmeta">${meta}</div>`);
+    if (t.basis) lc.title = t.basis; // 契約依據改成滑鼠提示，畫面比較乾淨
+    row.appendChild(lc);
     const tr = el("div", "track"); tr.style.width = tw + "px";
     if (t.kind === "milestone") {
       const d = el("div", "ms" + (t.pay ? " p" : "")); d.style.left = (off(t.date) * ppd + ppd / 2 - 6) + "px"; tr.appendChild(d);
