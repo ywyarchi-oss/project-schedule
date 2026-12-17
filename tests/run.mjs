@@ -9,7 +9,7 @@ import { compute, requiredDates, paramsWithStd } from "../web/js/engine.js";
 import { validateCase } from "../web/js/validate.js";
 import { toTrash, restore, daysLeft, expired, isTrashed } from "../web/js/trash.js";
 import { fees, payAmounts, overdueRule, overdueAmount, stageAmounts } from "../web/js/money.js";
-import { deadlines, upcoming, nextDeadline, noticeDue, submitAlerts, computeCase } from "../web/js/reminders.js";
+import { deadlines, upcoming, nextDeadline, noticeDue, submitAlerts, computeCase, penaltyFor } from "../web/js/reminders.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readJSON = p => JSON.parse(fs.readFileSync(path.join(root, p), "utf8"));
@@ -318,6 +318,29 @@ section("實際日期帶動後續重算");
   // 月報、修正段的完成紀錄不當成工項實際日期
   const d4 = { setup: CASE, values: { sign: "2026-11-02" }, done: { "monthly_report@2026-11": "2026-11-05", "design_review#fix1": "2026-12-20" }, notices: [] };
   eq(computeCase(d4, CAL).r.byId.approve.date, r0.byId.approve.date, "月報、修正段紀錄不影響工項日期");
+}
+
+/* ---------- 逾期違約金：依階段價金、全案上限、每日定額 ---------- */
+section("違約金：依階段價金計算");
+{
+  const c = structuredClone(CASE);
+  c.contract.fee = 90862; c.contract.stages = { design: 55, supervise: 45 };
+  c.penalties.daily = { type: "dailyRate", rate: 0.1, base: "stage", basis: "x" };
+  c.penalties.caps = { overdue: { pctOfTotal: 20 } };
+  c.penalties.fixLate = { type: "dailyFixed", label: "退回修正逾期", amount: 500, basis: "x" };
+  const o = overdueRule(c);
+  eq(o.perStage.design, 50, "設計逾期每日＝設計價金 49,974 × 0.1%");
+  eq(o.perStage.supervise, 41, "監造逾期每日＝監造價金 40,888 × 0.1%");
+  eq(o.capTotal, 18172, "上限＝契約價金總額 20%");
+  eq(overdueAmount(c, 10, ["design"]), 500, "設計逾期 10 天＝500 元");
+  eq(overdueAmount(c, 1000, ["design"]), 18172, "不超過全案上限");
+  const doc = { setup: c, values: {}, done: {}, notices: [] };
+  eq(penaltyFor(doc, { due: 100, penalty: "fixLate" }, 103)?.amount, 1500, "修正逾期 3 天，每日 500 元＝1,500");
+  c.penalties.fixLate.capOverdue = true;
+  eq(penaltyFor(doc, { due: 100, penalty: "fixLate" }, 200)?.amount, 18172, "修正逾期併入全案上限 18,172");
+  ok(validateCase(c, CAL).errors.length === 0, "新罰則格式通過檢查");
+  const bad = structuredClone(c); bad.penalties.fixLate.amount = 0;
+  ok(validateCase(bad, CAL).errors.some(e => e.includes("amount")), "每日定額金額為 0 會報錯");
 }
 
 console.log(`\n結果：${pass} 項通過，${fail} 項失敗`);

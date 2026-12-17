@@ -30,14 +30,18 @@ export function renderGantt(box, r, opt = {}) {
   const head = el("div", "row head"); head.appendChild(el("div", "left", "工項 · 期間 · 契約依據"));
   const ht = el("div", "track"); ht.style.width = tw + "px"; head.appendChild(ht);
   const t0 = new Date(base * 86400000); let y = t0.getUTCFullYear(), m = t0.getUTCMonth();
+  // 起點在月底時，第一個月太窄，省略它的標籤，改由下一個月標年份，避免字疊在一起
+  const firstW = off(Math.round(Date.UTC(y, m + 1, 1) / 86400000)) * ppd;
+  const skipFirst = firstW < 60;
   for (let i = 0; i < 80; i++) {
     const d = Math.round(Date.UTC(y, m, 1) / 86400000), o = off(d);
     if (o > last) break;
     const x = Math.max(0, o) * ppd;
     const ln = el("div", "mline"); ln.style.left = x + "px"; ov.appendChild(ln);
-    const lab = el("div", "mlabel", (m === 0 || i === 0) ? `${y}/${String(m + 1).padStart(2, "0")}` : `${String(m + 1).padStart(2, "0")}月`);
+    const lab = el("div", "mlabel", (m === 0 || i === 0 || (skipFirst && i === 1)) ? `${y}/${String(m + 1).padStart(2, "0")}` : `${String(m + 1).padStart(2, "0")}月`);
     lab.style.left = x + "px";
     if (ppd < 2 && i > 0 && m % 2 === 1) lab.textContent = "";
+    if (skipFirst && i === 0) lab.textContent = "";
     ht.appendChild(lab);
     m++; if (m > 11) { m = 0; y++; }
   }

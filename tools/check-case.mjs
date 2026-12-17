@@ -61,11 +61,13 @@ L.push("");
 L.push("## 違約金");
 const od = overdueRule(c);
 if (od) {
-  L.push(`- 逾期：每日 ${money(od.perDay)} 元`);
+  L.push(od.byStage ? `- 逾期：每日 ${Object.entries(od.perStage).map(([k, v]) => `${STAGE[k] || k}逾期 ${money(v)}`).join("、")} 元（依逾期部分的階段價金）` : `- 逾期：每日 ${money(od.perDay)} 元`);
   if (st) L.push(`- 階段價金：${Object.entries(st).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、")} 元`);
+  if (od.capTotal != null) L.push(`- 逾期違約金上限：全案合計 ${money(od.capTotal)} 元`);
   if (Object.keys(od.caps).length) L.push(`- 逾期違約金上限：${Object.entries(od.caps).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、")} 元`);
 }
 const pen = c.penalties || {};
+for (const [k, x] of Object.entries(pen)) if (x?.type === "dailyFixed") L.push(`- ${x.label}：每日 ${money(x.amount)} 元（${x.basis}）`);
 if (pen.doc) L.push(`- ${pen.doc.label}：每次 ${money(pen.doc.perTime)} 元${pen.doc.afterNoticePerDay ? `，催告後每日 ${money(pen.doc.afterNoticePerDay)} 元` : ""}（${pen.doc.basis}）`);
 for (const x of pen.punitive?.items || []) L.push(`- ${x.label}：每${x.unit} ${money(x.amount)} 元（${x.basis}）`);
 L.push("");

@@ -17,10 +17,11 @@ description: 把公共工程技術服務契約（Word 或 PDF）轉成「工程�
 
 ### 2. 取出契約文字
 - **Word（優先）**：`pandoc 契約.docx -t markdown --wrap=none -o contract.md`。刪除線會變成 `~~文字~~`，勾選是 `■`、未勾是 `□`。
+- **舊版 Word（.doc）**：先 `soffice --headless --convert-to docx 契約.doc`，再用上一行的 pandoc。
 - **PDF**：`pdftotext -layout 契約.pdf contract.txt`。勾選框、刪除線可能讀不出來 → 核對摘要要特別提醒使用者確認，並建議改給 Word 檔。掃描 PDF（抽不出文字）請使用者提供 Word。
 - 用 `grep -n` 找條文，不要整份讀進來。
 
-### 3. 逐條找規則（115.4.23 版條次；版本不同時條次可能移動，以內容為準）
+### 3. 逐條找規則（115.4.23 版條次；版本不同時條次可能移動，以內容為準。學校、公所常用自己改過的舊版，罰則可能移到第 9 條，條次一律照手上這份契約寫）
 | 條文 | 找什麼 | 寫到哪裡 |
 |---|---|---|
 | 第 2 條附件 1 | 委託項目勾選（規劃、設計、協辦招標、監造、其他） | 沒委託的階段，刪掉對應工項與請款 |
@@ -41,6 +42,9 @@ description: 把公共工程技術服務契約（Word 或 PDF）轉成「工程�
 | 第 10 條 | 保險期間 | `insurance`、`insExtra` |
 | 第 12 條第 5 款 | 招標逾期可終止 | `award.basis`、`bid.riskIf` |
 | 第 13 條 | 逾期違約金選項（■ 定額／階段價金％／總額％）、文書逾期、上限 | `penalties.daily`、`doc`、`caps.overdue` |
+| 第 13 條（續） | 違約金算法：依**契約價金總額**（`base: "total"`）或**逾期部分的階段價金**（`base: "stage"`）；上限是各階段（`pctOfStage`）或全案（`pctOfTotal`）；修正逾期每日定額用 `dailyFixed` | 見 `docs/設定檔格式.md` 罰則 |
+| 第 5 條 | 有沒有分期付款條文（各期比例、條件）；沒有就 `pays: []` 並列入 `pending`，不要自己編期別 | `pays`、`pending` |
+| 第 7 條第 5 款 | 有沒有「末日遇假日以次日代之」；**沒有就不順延**（`roll` 不設），列入 `pending` 並在摘要提醒期限可能落在假日 | `roll`、`contract.rollRule` |
 | 第 14 條 | 懲罰性違約金各款金額、上限 | `penalties.punitive`、`caps.punitive` |
 | 第 15 條第 1 款 | 契約變更文件天數 | `basis`（修正通知類型用） |
 

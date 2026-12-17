@@ -101,6 +101,8 @@ export function validateCase(c, calData) {
     if (!v.type) E(`罰則 ${k}：缺少 type`);
     if (v.type === "dailyRate" && !(v.rate > 0)) E(`罰則 ${k}：rate 必須大於 0`);
     if (v.type === "doc" && !(v.perTime >= 0)) E(`罰則 ${k}：perTime 必須是數字`);
+    if (v.type === "dailyFixed" && !(v.amount > 0)) E(`罰則 ${k}：amount 必須大於 0`);
+    if (v.type === "dailyRate" && v.base && !["total", "stage"].includes(v.base)) E(`罰則 ${k}：base 只能是 total 或 stage`);
   }
 
   for (const p of c.pending || []) if (!p.text) E("待確認項目缺少 text");

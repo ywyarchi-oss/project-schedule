@@ -428,7 +428,7 @@ function tabOverview(c, x, body) {
   let h = `<div class="metrics">
     <div class="metric"><div class="ml">下一個期限</div>${nd ? `<div class="mv">${esc(nd.label)}</div><div class="msub ${whenCls(nd.due - t)}">${fmt(nd.due, false).slice(5)}・${when(nd.due - t)}</div>` : `<div class="mv">無</div><div class="msub">所有期限都已完成</div>`}</div>
     <div class="metric"><div class="ml">目前階段</div><div class="mv">${esc(nextMs ? nextMs.phase : "全部完成")}</div><div class="msub">里程碑 ${passed} / ${ms.length}</div></div>
-    <div class="metric"><div class="ml">下次請款</div>${np ? `<div class="mv num">${money(npAmt)} 元</div><div class="msub">${esc(np.cond)}・預估 ${fmt(np.date, false).slice(5)}</div>` : `<div class="mv">已全部請款</div><div class="msub">&nbsp;</div>`}</div>
+    <div class="metric"><div class="ml">下次請款</div>${np ? `<div class="mv num">${money(npAmt)} 元</div><div class="msub">${esc(np.cond)}・預估 ${fmt(np.date, false).slice(5)}</div>` : (c.setup.pays || []).length ? `<div class="mv">已全部請款</div><div class="msub">&nbsp;</div>` : `<div class="mv">未訂請款期程</div><div class="msub">契約沒有寫分期付款</div>`}</div>
     <div class="metric"><div class="ml">違約金試算</div><div class="mv num ${penSum ? "left-late" : ""}">${money(penSum)} 元</div><div class="msub">${lateItems.length ? `逾期 ${lateItems.length} 項` : "目前沒有逾期"}</div></div>
   </div>`;
   // 要處理的事：14 天內與逾期的期限、請款；已過但還沒填實際日期的里程碑
@@ -458,7 +458,11 @@ function tabOverview(c, x, body) {
   if (r.missingYears.length) notes.push(`尚未匯入 ${r.missingYears.join("、")} 年的政府辦公日曆，這些年份只避開週六、日。`);
   for (const it of r.items) if (it.riskIf && r.params[it.riskIf.param] > it.riskIf.gt) notes.push(`${esc(it.name)}預估 ${r.params[it.riskIf.param]} 天，超過 ${it.riskIf.gt} 天：${esc(it.basis || "")}`);
   const od = overdueRule(c.setup, c.values);
-  if (od) notes.push(`逾期違約金每日 ${money(od.perDay)} 元；上限 ${Object.entries(od.caps).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、")} 元。`);
+  if (od) {
+    const per = od.byStage ? Object.entries(od.perStage).map(([k, v]) => `${STAGE[k] || k}逾期 ${money(v)}`).join("、") : money(od.perDay);
+    const cap = od.capTotal != null ? `全案合計 ${money(od.capTotal)}` : Object.entries(od.caps).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、");
+    notes.push(`逾期違約金每日 ${per} 元${cap ? `；上限 ${cap} 元` : ""}。`);
+  }
   if (c.setup.pending?.length) notes.push(`契約有 ${c.setup.pending.length} 項空白待確認，見 <a href="#/case/${c.id}/settings">設定與契約</a>。`);
   if (notes.length) h += `<ul class="notes">${notes.map(n => `<li>${n}</li>`).join("")}</ul>`;
   body.innerHTML = h;
@@ -615,6 +619,7 @@ function tabPay(c, x, body) {
       <td data-l="實際請款" class="nowrap"><input type="date" class="actDate" data-key="${k}" value="${esc(dn || "")}" aria-label="實際請款日"></td></tr>`;
   });
   p += `</tbody></table></div>`;
+  if (!r.pays.length) p = `<p class="empty">這份契約沒有寫分幾期付款、每期多少，所以沒有排請款。確認付款方式後，請 Claude 補進設定檔再「取代原案」匯入。</p>`;
   body.innerHTML = `<div class="metrics">
       <div class="metric"><div class="ml">服務費合計</div><div class="mv num">${money(fe.total)} 元</div><div class="msub">規劃設計 ${money(fe.design)}・監造 ${money(fe.supervise)}</div></div>
       <div class="metric"><div class="ml">已請款</div><div class="mv num">${money(got)} 元</div><div class="msub">${fe.total ? Math.round(got / fe.total * 100) : 0}%</div></div>

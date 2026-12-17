@@ -43,25 +43,38 @@ export function payAmounts(c, values = {}) {
   return amt;
 }
 
-/** 逾期違約金：每日金額（契約價金總額＝規劃設計費＋監造費）與各階段上限 */
+/** 逾期違約金規則。
+ *  base "total"：每日＝契約價金總額 × rate%；base "stage"：每日＝逾期工作所屬階段價金 × rate%（perStage）。
+ *  上限：caps.overdue.pctOfStage（各階段價金 × %）或 pctOfTotal（契約價金總額 × %）。 */
 export function overdueRule(c, values = {}) {
   const f = fees(c, values), d = c.penalties?.daily;
   if (!(f.total > 0) || !d) return null;
-  const perDay = Math.round(f.total * d.rate / 100);
   const st = stageAmounts(c, values) || {};
-  const pctCap = c.penalties?.caps?.overdue?.pctOfStage;
+  const byStage = d.base === "stage";
+  const perStage = {};
+  if (byStage) for (const [k, v] of Object.entries(st)) perStage[k] = Math.round(v * d.rate / 100);
+  const perDay = byStage ? null : Math.round(f.total * d.rate / 100);
+  const cap = c.penalties?.caps?.overdue || {};
   const caps = {};
-  if (pctCap) for (const [k, v] of Object.entries(st)) caps[k] = Math.round(v * pctCap / 100);
-  return { perDay, caps };
+  if (cap.pctOfStage) for (const [k, v] of Object.entries(st)) caps[k] = Math.round(v * cap.pctOfStage / 100);
+  const capTotal = cap.pctOfTotal ? Math.round(f.total * cap.pctOfTotal / 100) : null;
+  return { perDay, perStage, byStage, caps, capTotal };
 }
 
-/** 逾期 days 天、屬於 stages 階段時的違約金（不超過所屬階段上限合計） */
+/** 逾期 days 天、屬於 stages 階段時的違約金（不超過上限） */
 export function overdueAmount(c, days, stages, values = {}) {
   const r = overdueRule(c, values);
   if (!r || days <= 0) return 0;
-  let amt = r.perDay * days;
-  const caps = [].concat(stages || []).map(s => r.caps[s]).filter(x => x != null);
+  const ss = [].concat(stages || []);
+  let perDay = r.perDay;
+  if (r.byStage) {
+    const vals = ss.map(s => r.perStage[s]).filter(x => x != null);
+    perDay = vals.length ? vals.reduce((a, b) => a + b, 0) : Object.values(r.perStage).reduce((a, b) => a + b, 0);
+  }
+  let amt = perDay * days;
+  const caps = ss.map(s => r.caps[s]).filter(x => x != null);
   if (caps.length) amt = Math.min(amt, caps.reduce((a, b) => a + b, 0));
+  if (r.capTotal != null) amt = Math.min(amt, r.capTotal);
   return amt;
 }
 
