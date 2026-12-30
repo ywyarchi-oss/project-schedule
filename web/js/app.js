@@ -20,6 +20,8 @@ const todayIso = () => isoOf(today());
 const when = l => l < 0 ? `逾期 ${-l} 天` : l === 0 ? "今天到期" : l === 1 ? "明天到期" : l === 2 ? "後天到期" : `${l} 天後`;
 // 要處理的事：上面日期（含星期），下面剩幾天
 const whenBox = (due, l, cls, pay) => `<span class="todo-when ${cls}"><span class="tw-d">${fmt(due).slice(5)}</span>${pay ? "" : `<span class="tw-l">${when(l)}</span>`}</span>`;
+// 「要處理的事」列出多少天內的期限
+const TODO_DAYS = 30;
 const whenCls = (l, soon = 3) => l < 0 ? "left-late" : l <= soon ? "left-soon" : "left-ok";
 function toast(t) { const d = document.createElement("div"); d.className = "toast"; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
 function leftText(left, done) {
@@ -169,7 +171,7 @@ function renderHome() {
   for (const c of cases) {
     if ((c.status || "active") !== "active") continue;
     try {
-      const items = upcoming(c, S.CAL, t).sort((a, b) => a.due - b.due);
+      const items = upcoming(c, S.CAL, t, TODO_DAYS).sort((a, b) => a.due - b.due);
       if (items.length) groups.push({ c, items, first: items[0].due });
       computeCase(c, S.CAL).r.missingYears.forEach(y => missing.add(y));
     } catch (e) { groups.push({ c, err: e.message, first: -1e9 }); }
@@ -184,9 +186,9 @@ function renderHome() {
     <select id="fStatus" aria-label="狀態"><option value="active" ${fStatus === "active" ? "selected" : ""}>進行中</option><option value="closed" ${fStatus === "closed" ? "selected" : ""}>已結案</option><option value="all" ${fStatus === "all" ? "selected" : ""}>全部</option></select></div>`;
   if (S.store.mode === "local") h += `<div class="warn note"><b>單機試用</b><span>目前資料只存在這台電腦的瀏覽器，換電腦或清除瀏覽器資料就看不到。</span></div>`;
 
-  h += `<section class="card"><div class="row2"><h2 style="margin:0">要處理的事</h2><span class="small muted">已逾期與 7 天內${nAll ? `・共 ${nAll} 項${nLate ? `，<span class="left-late">${nLate} 項逾期</span>` : ""}` : ""}</span></div>`;
+  h += `<section class="card"><div class="row2"><h2 style="margin:0">要處理的事</h2><span class="small muted">已逾期與 1 個月內${nAll ? `・共 ${nAll} 項${nLate ? `，<span class="left-late">${nLate} 項逾期</span>` : ""}` : ""}</span></div>`;
   if (!S.cases.length) h += `<p class="empty">還沒有案件。把新案契約交給 Claude 轉成設定檔，再到「新增案件」匯入。</p>`;
-  else if (!groups.length) h += `<p class="empty">7 天內沒有要處理的事。</p>`;
+  else if (!groups.length) h += `<p class="empty">1 個月內沒有要處理的事。</p>`;
   else for (const g of groups) {
     h += `<div class="grp"><div class="grp-h"><a href="#/case/${g.c.id}">${esc(g.c.setup.case.name)}</a><span class="muted small">${esc(g.c.owner || "")}</span></div>`;
     if (g.err) { h += `<div class="todo-row late"><span class="todo-what">${esc(g.err)}，請到案件的「設定與契約」填入。</span></div></div>`; continue; }
@@ -431,12 +433,12 @@ function tabOverview(c, x, body) {
     <div class="metric"><div class="ml">下次請款</div>${np ? `<div class="mv num">${money(npAmt)} 元</div><div class="msub">${esc(np.cond)}・預估 ${fmt(np.date, false).slice(5)}</div>` : (c.setup.pays || []).length ? `<div class="mv">已全部請款</div><div class="msub">&nbsp;</div>` : `<div class="mv">未訂請款期程</div><div class="msub">契約沒有寫分期付款</div>`}</div>
     <div class="metric"><div class="ml">違約金試算</div><div class="mv num ${penSum ? "left-late" : ""}">${money(penSum)} 元</div><div class="msub">${lateItems.length ? `逾期 ${lateItems.length} 項` : "目前沒有逾期"}</div></div>
   </div>`;
-  // 要處理的事：14 天內與逾期的期限、請款；已過但還沒填實際日期的里程碑
-  const todo = list.filter(d => !d.done && d.due <= t + 14 && (d.kind !== "pay" || d.due >= t - 60)).map(d => ({ d, due: d.due }));
+  // 要處理的事：1 個月內與逾期的期限、請款；已過但還沒填實際日期的里程碑
+  const todo = list.filter(d => !d.done && d.due <= t + TODO_DAYS && (d.kind !== "pay" || d.due >= t - 60)).map(d => ({ d, due: d.due }));
   for (const m of ms) if (!act[m.id] && m.date <= t && m.id !== ms[0].id) todo.push({ m, due: m.date });
   todo.sort((a, b) => a.due - b.due);
   h += `<h2 class="sect">要處理的事</h2>`;
-  if (!todo.length) h += `<p class="empty">14 天內沒有要處理的事。</p>`;
+  if (!todo.length) h += `<p class="empty">1 個月內沒有要處理的事。</p>`;
   else {
     h += `<div class="todo">`;
     for (const it of todo) {
