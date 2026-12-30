@@ -3,7 +3,7 @@ import { fmt, isoOf, dayOf } from "./calendar.js";
 import { toRows, requiredDates, MissingDate, paramsWithStd } from "./engine.js";
 import { validateCase } from "./validate.js";
 import { fees, payAmounts, overdueRule, stageAmounts, money } from "./money.js";
-import { calendarFor, computeCase, deadlines, upcoming, nextDeadline, penaltyFor, noticeDue, todayDay, submitAlerts } from "./reminders.js";
+import { calendarFor, computeCase, deadlines, upcoming, nextDeadline, penaltyFor, noticeDue, todayDay, submitAlerts, noticeTypesOf } from "./reminders.js";
 import { renderGantt } from "./gantt.js";
 import { createStore } from "./store.js";
 import { KEEP_DAYS, isTrashed, toTrash, restore, daysLeft, expired } from "./trash.js";
@@ -31,7 +31,7 @@ function leftText(left, done) {
   if (left <= 3) return `<span class="left-soon">剩 ${left} 天</span>`;
   return `<span class="left-ok">剩 ${left} 天</span>`;
 }
-const kindTag = k => ({ item: '<span class="kind">期限</span>', periodic: '<span class="kind">月報</span>', notice: '<span class="kind notice">修正通知</span>', pay: '<span class="kind pay">請款</span>' }[k] || "");
+const kindTag = (k, flag) => flag === "survey" ? '<span class="kind survey">測量／鑽探</span>' : ({ item: '<span class="kind">期限</span>', periodic: '<span class="kind">月報</span>', notice: '<span class="kind notice">修正通知</span>', pay: '<span class="kind pay">請款</span>' }[k] || "");
 const byId = id => S.cases.find(c => c.id === id);
 
 /* ---------------- 啟動 ---------------- */
@@ -194,8 +194,8 @@ function renderHome() {
     if (g.err) { h += `<div class="todo-row late"><span class="todo-what">${esc(g.err)}，請到案件的「設定與契約」填入。</span></div></div>`; continue; }
     for (const d of g.items) {
       const pay = d.kind === "pay";
-      h += `<div class="todo-row${d.left < 0 && !pay ? " late" : ""}">${whenBox(d.due, d.left, pay ? "left-ok" : whenCls(d.left, S.remindDays), pay)}
-        <span class="todo-what" title="${esc(d.basis || "")}">${kindTag(d.kind)} ${esc(d.label)}${d.penaltyNow ? `<span class="left-late small num">　違約金試算 ${money(d.penaltyNow.amount)} 元</span>` : ""}</span>
+      h += `<div class="todo-row${d.left < 0 && !pay ? " late" : ""}${d.flag === "survey" ? " survey" : ""}">${whenBox(d.due, d.left, pay ? "left-ok" : whenCls(d.left, S.remindDays), pay)}
+        <span class="todo-what" title="${esc(d.basis || "")}">${kindTag(d.kind, d.flag)} ${esc(d.label)}${d.penaltyNow ? `<span class="left-late small num">　違約金試算 ${money(d.penaltyNow.amount)} 元</span>` : ""}</span>
         <button class="mini" data-done="${g.c.id}|${esc(d.key)}">${pay ? "已請款" : "已交件"}</button></div>`;
     }
     h += `</div>`;
@@ -434,8 +434,8 @@ function tabOverview(c, x, body) {
     <div class="metric"><div class="ml">違約金試算</div><div class="mv num ${penSum ? "left-late" : ""}">${money(penSum)} 元</div><div class="msub">${lateItems.length ? `逾期 ${lateItems.length} 項` : "目前沒有逾期"}</div></div>
   </div>`;
   // 要處理的事：1 個月內與逾期的期限、請款；已過但還沒填實際日期的里程碑
-  const todo = list.filter(d => !d.done && d.due <= t + TODO_DAYS && (d.kind !== "pay" || d.due >= t - 60)).map(d => ({ d, due: d.due }));
-  for (const m of ms) if (!act[m.id] && m.date <= t && m.id !== ms[0].id) todo.push({ m, due: m.date });
+  const todo = list.filter(d => !d.done && (d.due <= t + TODO_DAYS || d.flag === "survey") && (d.kind !== "pay" || d.due >= t - 60)).map(d => ({ d, due: d.due }));
+  for (const m of ms) if (!act[m.id] && m.date <= t && m.id !== ms[0].id && m.flag !== "survey") todo.push({ m, due: m.date });
   todo.sort((a, b) => a.due - b.due);
   h += `<h2 class="sect">要處理的事</h2>`;
   if (!todo.length) h += `<p class="empty">1 個月內沒有要處理的事。</p>`;
@@ -444,8 +444,8 @@ function tabOverview(c, x, body) {
     for (const it of todo) {
       if (it.m) { h += `<div class="todo-row"><span class="todo-when left-ok"><span class="tw-d">${fmt(it.m.date).slice(5)}</span><span class="tw-l">預估日</span></span><span class="todo-what">${esc(it.m.name)}<span class="muted small">　已過預估日，請填實際日期</span></span><input type="date" class="actDate" data-key="${esc(it.m.id)}" aria-label="${esc(it.m.name)} 實際日期"></div>`; continue; }
       const d = it.d, l = d.due - t, p = penaltyFor(c, d, t);
-      h += `<div class="todo-row${l < 0 ? " late" : ""}">${whenBox(d.due, l, d.kind === "pay" ? "left-ok" : whenCls(l, S.remindDays), d.kind === "pay")}
-        <span class="todo-what" title="${esc(d.basis || "")}">${kindTag(d.kind)} ${esc(d.label)}${p ? `<span class="left-late small num">　違約金試算 ${money(p.amount)} 元</span>` : ""}</span>
+      h += `<div class="todo-row${l < 0 ? " late" : ""}${d.flag === "survey" ? " survey" : ""}">${whenBox(d.due, l, d.kind === "pay" ? "left-ok" : whenCls(l, S.remindDays), d.kind === "pay")}
+        <span class="todo-what" title="${esc(d.basis || "")}">${kindTag(d.kind, d.flag)} ${esc(d.label)}${p ? `<span class="left-late small num">　違約金試算 ${money(p.amount)} 元</span>` : ""}</span>
         <button class="mini" data-done="${esc(d.key)}">${d.kind === "pay" ? "已請款" : "已交件"}</button></div>`;
     }
     h += `</div>`;
@@ -558,9 +558,9 @@ function tabGantt(c, x, body) {
 /* ----- 修正通知 ----- */
 function tabNotices(c, x, body) {
   const s = c.setup, t = x.t, id = c.id;
-  body.innerHTML = `<p class="small muted">收到甲方要求修改的通知時記在這裡，系統依契約算出應交日（通知送達次日起算，末日遇休息日順延）。</p>
+  body.innerHTML = `<p class="small muted">收到甲方要求修改的通知時記在這裡，系統依契約算出應交日（通知送達次日起算，${s.contract?.roll === false ? "契約沒有假日順延規定，末日遇假日不順延" : "末日遇休息日順延"}）。</p>
     <form class="nform" id="nform" autocomplete="off">
-      <div><label for="nType">送審資料</label><select id="nType">${(s.noticeTypes || [{ k: "other", name: "其他" }]).map(n => `<option value="${esc(n.k)}">${esc(n.name)}${n.days ? `（${n.days} 日）` : "（依甲方期限）"}</option>`).join("")}</select></div>
+      <div><label for="nType">送審資料</label><select id="nType">${noticeTypesOf(s).map(n => `<option value="${esc(n.k)}">${esc(n.name)}${n.days ? `（${n.days} 日）` : "（依甲方期限）"}</option>`).join("")}</select></div>
       <div><label for="nLabel">說明／甲方文號（選填）</label><input id="nLabel" maxlength="80" placeholder="大鄉建字第 1150001234 號"></div>
       <div><label for="nDate">通知送達日</label><input id="nDate" type="date" required value="${todayIso()}"></div>
       <div><label for="nDays">期限（日）</label><input id="nDays" type="number" min="1" step="1" required></div>
@@ -585,7 +585,7 @@ function tabNotices(c, x, body) {
   }
   const sel = $("#nType"), nDate = $("#nDate"), nDays = $("#nDays");
   const sync = fromSel => {
-    const tp = (byId(id).setup.noticeTypes || []).find(q => q.k === sel.value) || {};
+    const tp = noticeTypesOf(byId(id).setup).find(q => q.k === sel.value) || {};
     if (fromSel) { nDays.value = tp.days || ""; nDays.placeholder = tp.days ? "" : "依通知填寫"; }
     $("#nBasis").textContent = tp.basis || "";
     const d = Number(nDays.value);
@@ -600,7 +600,7 @@ function tabNotices(c, x, body) {
     if (!nDate.value) return toast("請填通知送達日");
     if (!(d >= 1)) { nDays.focus(); return toast("請依甲方通知填入期限天數"); }
     const y = structuredClone(byId(id)); y.notices = y.notices || [];
-    const tp = (y.setup.noticeTypes || []).find(q => q.k === sel.value) || {};
+    const tp = noticeTypesOf(y.setup).find(q => q.k === sel.value) || {};
     y.notices.push({ id: "n" + Date.now().toString(36), type: sel.value, name: tp.name || "修正通知", label: $("#nLabel").value.trim().slice(0, 80), notice: nDate.value, days: d, submittedOn: "", created: new Date().toISOString() });
     document.activeElement?.blur?.();
     save(y).then(() => toast("已新增修正通知"));

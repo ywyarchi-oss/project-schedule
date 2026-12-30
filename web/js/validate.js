@@ -73,6 +73,8 @@ export function validateCase(c, calData) {
     if (!it.name) E(`${w}：缺少名稱`);
     if (!it.phase) W(`${w}：缺少 phase（階段標題）`);
     if (!KINDS.includes(it.kind)) { E(`${w}：kind 應為 ${KINDS.join("／")}`); continue; }
+    if (it.flag != null && it.flag !== "survey") E(`${w}：flag 只能是 survey（測量／鑽探資料）`);
+    if (it.flag === "survey" && !["task", "milestone"].includes(it.kind)) E(`${w}：測量／鑽探資料要用 task 或 milestone`);
     if (it.who && !WHO.includes(it.who)) W(`${w}：who「${it.who}」不是 ${WHO.join("／")}`);
     for (const s of [].concat(it.stage || [])) if (!STAGES.includes(s)) E(`${w}：stage「${s}」應為 ${STAGES.join("／")}`);
     if (it.penalty && !penaltyKeys.has(it.penalty)) E(`${w}：penalty「${it.penalty}」在 penalties 裡沒有定義`);

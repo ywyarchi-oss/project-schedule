@@ -6,6 +6,17 @@ import { Calendar, dayOf, isoOf } from "./calendar.js";
 import { compute } from "./engine.js";
 import { overdueAmount, overdueRule } from "./money.js";
 
+/** 修正通知類型：契約設定的類型，再加上內建的「測量／鑽探資料」（每案都有，標 flag: "survey"） */
+export const SURVEY_NOTICE = { k: "survey", name: "測量／鑽探資料", unit: "calendar", flag: "survey", basis: "依甲方通知所載期限（甲方要求補充測量、鑽探等資料）" };
+export function noticeTypesOf(setup) {
+  const list = (setup.noticeTypes || [{ k: "other", name: "其他" }]).slice();
+  if (!list.some(t => t.flag === "survey" || t.k === "survey")) {
+    const i = list.findIndex(t => t.k === "other");
+    list.splice(i < 0 ? list.length : i, 0, SURVEY_NOTICE);
+  }
+  return list;
+}
+
 export function calendarFor(setup, calData) {
   return new Calendar(calData, { mode: setup.calendar?.mode || "full" });
 }
@@ -25,11 +36,12 @@ export function computeCase(doc, calData, withBase = false) {
 
 /** 修正通知的應交日：通知送達次日起算 N 日（或工作天），末日遇休息日順延 */
 export function noticeDue(n, setup, cal) {
-  const t = (setup.noticeTypes || []).find(x => x.k === n.type) || {};
+  const t = noticeTypesOf(setup).find(x => x.k === n.type) || {};
   const start = dayOf(n.notice) + 1;
   const days = Math.max(1, Math.round(Number(n.days) || 1));
   let due = (n.unit || t.unit) === "work" ? cal.addWorkdays(start, days) : start + days - 1;
-  if ((n.roll ?? t.roll) !== false) due = cal.roll(due);
+  // 末日遇休息日是否順延：通知自訂 > 類型設定 > 契約（contract.roll: false＝契約沒有順延條文）
+  if ((n.roll ?? t.roll ?? setup.contract?.roll) !== false) due = cal.roll(due);
   return due;
 }
 
@@ -40,13 +52,16 @@ export function deadlines(doc, calData) {
   const out = [];
   const push = (o) => out.push(Object.assign({ done: done[o.key] || null }, o));
   for (const it of r.items) {
-    if (it.remind && it.kind === "task") push({ key: it.id, label: it.name, due: it.planEnd ?? it.end, kind: "item", penalty: it.penalty, stages: it.stage, basis: it.basis });
+    const survey = it.flag === "survey";
+    // 測量、鑽探資料提送：不論有沒有設 remind 都列入，里程碑也列
+    if ((it.remind || survey) && it.kind === "task") push({ key: it.id, label: it.name, due: it.planEnd ?? it.end, kind: "item", penalty: it.penalty, stages: it.stage, basis: it.basis, flag: it.flag });
+    if (survey && it.kind === "milestone") push({ key: it.id, label: it.name, due: it.planEnd ?? it.date, kind: "item", penalty: it.penalty, stages: it.stage, basis: it.basis, flag: it.flag });
     if (it.remind && it.kind === "periodic") it.ticks.forEach(t => push({ key: it.id + "@" + isoOf(t).slice(0, 7), label: it.name.replace(/（每月.*）/, "") + "（" + isoOf(t).slice(0, 7).replace("-", "/") + "）", due: t, kind: "periodic", penalty: it.penalty, stages: it.stage, basis: it.basis }));
     if (it.remindFix && it.kind === "cycle") it.segs.filter(s => s.who === "乙方").forEach((s, i) => push({ key: it.id + "#fix" + (i + 1), label: `${it.name}：第 ${i + 1} 次修正（預估）`, due: s.end, kind: "item", penalty: it.penalty, stages: it.stage, basis: it.basis, estimate: true }));
   }
   for (const n of doc.notices || []) {
-    const t = (doc.setup.noticeTypes || []).find(x => x.k === n.type) || {};
-    out.push({ key: "notice:" + n.id, label: (n.name || t.name || "修正通知") + (n.label ? "（" + n.label + "）" : ""), due: noticeDue(n, doc.setup, cal), kind: "notice", penalty: t.penalty, stages: t.stage, basis: t.basis, done: n.submittedOn || null, notice: n });
+    const t = noticeTypesOf(doc.setup).find(x => x.k === n.type) || {};
+    out.push({ flag: t.flag, key: "notice:" + n.id, label: (n.name || t.name || "修正通知") + (n.label ? "（" + n.label + "）" : ""), due: noticeDue(n, doc.setup, cal), kind: "notice", penalty: t.penalty, stages: t.stage, basis: t.basis, done: n.submittedOn || null, notice: n });
   }
   for (const p of r.pays) out.push({ key: "pay:" + p.id, label: p.name + " 可請款", due: p.date, kind: "pay", basis: p.cond, done: done["pay:" + p.id] || null });
   out.sort((a, b) => a.due - b.due);
@@ -71,10 +86,10 @@ export function penaltyFor(doc, d, today) {
   return null;
 }
 
-/** 首頁提醒：未完成、已逾期或 withinDays 天內到期（請款節點只在到期當天前後顯示） */
+/** 首頁提醒：未完成、已逾期或 withinDays 天內到期（請款節點只在到期當天前後顯示）；測量／鑽探資料（flag: "survey"）不論多久以後都列出 */
 export function upcoming(doc, calData, today, withinDays = 7) {
   const { list } = deadlines(doc, calData);
-  return list.filter(d => !d.done && d.due <= today + withinDays && (d.kind !== "pay" || d.due >= today - 30))
+  return list.filter(d => !d.done && (d.due <= today + withinDays || d.flag === "survey") && (d.kind !== "pay" || d.due >= today - 30))
     .map(d => Object.assign(d, { left: d.due - today, penaltyNow: penaltyFor(doc, d, today) }));
 }
 
@@ -95,7 +110,7 @@ export function submitAlerts(cases, calData, today, days = 2) {
     if ((c.status || "active") !== "active") continue;
     let list;
     try { list = upcoming(c, calData, today, days); } catch { continue; }
-    for (const d of list) if (d.kind !== "pay") out.push({ c, d });
+    for (const d of list) if (d.kind !== "pay" && d.due <= today + days) out.push({ c, d });
   }
   return out.sort((a, b) => a.d.due - b.d.due);
 }

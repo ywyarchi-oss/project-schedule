@@ -9,7 +9,7 @@ import { compute, requiredDates, paramsWithStd } from "../web/js/engine.js";
 import { validateCase } from "../web/js/validate.js";
 import { toTrash, restore, daysLeft, expired, isTrashed } from "../web/js/trash.js";
 import { fees, payAmounts, overdueRule, overdueAmount, stageAmounts } from "../web/js/money.js";
-import { deadlines, upcoming, nextDeadline, noticeDue, submitAlerts, computeCase, penaltyFor } from "../web/js/reminders.js";
+import { deadlines, upcoming, nextDeadline, noticeDue, submitAlerts, computeCase, penaltyFor, noticeTypesOf } from "../web/js/reminders.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const readJSON = p => JSON.parse(fs.readFileSync(path.join(root, p), "utf8"));
@@ -341,6 +341,36 @@ section("違約金：依階段價金計算");
   ok(validateCase(c, CAL).errors.length === 0, "新罰則格式通過檢查");
   const bad = structuredClone(c); bad.penalties.fixLate.amount = 0;
   ok(validateCase(bad, CAL).errors.some(e => e.includes("amount")), "每日定額金額為 0 會報錯");
+}
+
+/* ---------- 測量／鑽探資料：不論多久以後都列在要處理的事 ---------- */
+section("測量／鑽探資料提送");
+{
+  const c = structuredClone(CASE);
+  c.items.push(
+    { id: "survey_sub", phase: "測試", name: "地形測量成果提送", kind: "task", start: { ref: "$sign" }, length: { n: 200, unit: "calendar" }, flag: "survey", basis: "x" },
+    { id: "boring_ms", phase: "測試", name: "地質鑽探報告提送", kind: "milestone", at: { ref: "$sign", offset: 150 }, flag: "survey", basis: "x" });
+  ok(validateCase(c, CAL).errors.length === 0, "flag: survey 通過檢查");
+  const doc = { setup: c, values: { sign: "2026-01-05", award: "2026-01-02" }, done: {}, notices: [] };
+  const t = dayOf("2026-01-10");
+  const up = upcoming(doc, CAL, t, 30);
+  ok(up.some(d => d.key === "survey_sub" && d.flag === "survey"), "200 天後到期的測量成果仍列出");
+  ok(up.some(d => d.key === "boring_ms"), "鑽探報告（里程碑）也列出");
+  ok(!submitAlerts([doc], CAL, t, 2).some(x => x.d.flag === "survey"), "導覽列件數仍只算 2 天內");
+  doc.done = { survey_sub: "2026-03-01" };
+  ok(!upcoming(doc, CAL, t, 30).some(d => d.key === "survey_sub"), "按已交件後不再列出");
+  ok(noticeTypesOf(CASE).some(x => x.k === "survey"), "每案都有「測量／鑽探資料」修正通知類型");
+  const nd = { setup: c, values: doc.values, done: {}, notices: [{ id: "n1", type: "survey", notice: "2026-01-08", days: 90 }] };
+  const nu = upcoming(nd, CAL, t, 30).find(d => d.key === "notice:n1");
+  ok(nu && nu.flag === "survey", "測量／鑽探修正通知 3 個月後到期也列出");
+  { // 契約沒有順延條文：通知期限末日遇假日不順延（2026-01-10 週六）
+    const c2 = structuredClone(c); c2.contract.roll = false;
+    const cal2 = new Calendar(CAL);
+    eq(isoOf(noticeDue({ type: "survey", notice: "2026-01-07", days: 3 }, c2, cal2)), "2026-01-10", "contract.roll false：週六不順延");
+    eq(isoOf(noticeDue({ type: "survey", notice: "2026-01-07", days: 3 }, c, cal2)), "2026-01-12", "預設：週六順延到週一");
+  }
+  const bad = structuredClone(c); bad.items.at(-1).flag = "xx";
+  ok(validateCase(bad, CAL).errors.some(e => e.includes("flag")), "flag 寫錯會報錯");
 }
 
 console.log(`\n結果：${pass} 項通過，${fail} 項失敗`);

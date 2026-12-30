@@ -74,6 +74,8 @@ tr.click{cursor:pointer} tr.click:hover td{background:var(--accent-soft)}
 .left-ok{color:var(--muted)} .left-soon{color:var(--owner);font-weight:700}
 .left-late{color:var(--risk);font-weight:700} .left-done{color:var(--pay)}
 .kind{font-size:11px;padding:0 6px;border-radius:3px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.kind.survey{background:#7a4b16;color:#fff;font-weight:700}
+.todo-row.survey{box-shadow:inset 3px 0 0 #7a4b16}
 .kind.notice{background:var(--owner-soft);color:var(--owner)} .kind.pay{background:var(--pay-soft);color:var(--pay)}
 .tbasis{font-size:11px;color:var(--muted)}
 
