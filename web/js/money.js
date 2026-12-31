@@ -8,14 +8,16 @@ const num = v => (v === "" || v == null || !isFinite(Number(v))) ? null : Math.r
 /** 規劃設計費、監造費、合計 */
 export function fees(c, values = {}) {
   const st = c.contract?.stages || {}, fee = c.contract?.fee;
-  const dShare = DESIGN_STAGES.reduce((s, k) => s + (st[k] || 0), 0);
+  // 契約沒有分階段價金（只有一個總價）：整筆放在 design，畫面顯示「服務費（未分階段）」
+  const undivided = !Object.keys(st).length;
+  const dShare = undivided ? 100 : DESIGN_STAGES.reduce((s, k) => s + (st[k] || 0), 0);
   const sShare = st.supervise || 0;
   const defD = fee > 0 ? Math.round(fee * dShare / 100) : null;
   const defS = fee > 0 ? fee - defD : null;
   const design = num(values.feeDesign) ?? defD;
   const supervise = sShare ? (num(values.feeSupervise) ?? defS) : 0;
   const total = design == null && !supervise ? null : (design || 0) + (supervise || 0);
-  return { design, supervise, total, dShare, sShare, defDesign: defD, defSupervise: sShare ? defS : 0,
+  return { design, supervise, total, dShare, sShare, undivided, defDesign: defD, defSupervise: sShare ? defS : 0,
     edited: num(values.feeDesign) != null || num(values.feeSupervise) != null };
 }
 

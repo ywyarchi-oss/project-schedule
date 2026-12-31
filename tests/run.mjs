@@ -373,5 +373,16 @@ section("測量／鑽探資料提送");
   ok(validateCase(bad, CAL).errors.some(e => e.includes("flag")), "flag 寫錯會報錯");
 }
 
+section("契約未分階段價金");
+{
+  const c = structuredClone(CASE); delete c.contract.stages; c.contract.fee = 148025;
+  c.pays = [{ id: "p1", name: "一次付款", pct: 100, at: { ref: "$sign" }, basis: "x" }];
+  const f = fees(c);
+  ok(f.undivided && f.total === 148025, "總價全額計入");
+  eq(payAmounts(c)[0], 148025, "一次付款 100%＝148,025");
+  c.penalties.daily = { type: "dailyRate", rate: 0.1, base: "total", basis: "x" }; c.penalties.caps = { overdue: { pctOfTotal: 10 } };
+  eq(overdueRule(c).perDay, 148, "每日 148 元"); eq(overdueRule(c).capTotal, 14803, "上限 10%＝14,803");
+}
+
 console.log(`\n結果：${pass} 項通過，${fail} 項失敗`);
 process.exit(fail ? 1 : 0);

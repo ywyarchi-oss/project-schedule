@@ -20,6 +20,8 @@ const todayIso = () => isoOf(today());
 const when = l => l < 0 ? `逾期 ${-l} 天` : l === 0 ? "今天到期" : l === 1 ? "明天到期" : l === 2 ? "後天到期" : `${l} 天後`;
 // 要處理的事：上面日期（含星期），下面剩幾天
 const whenBox = (due, l, cls, pay) => `<span class="todo-when ${cls}"><span class="tw-d">${fmt(due).slice(5)}</span>${pay ? "" : `<span class="tw-l">${when(l)}</span>`}</span>`;
+// 里程碑就是使用者填的日期（簽約日、決標日、甲方通知指定日…）本身：不必再填實際日期
+const isFixedDateMs = it => it.kind === "milestone" && it.at && typeof it.at.ref === "string" && it.at.ref.startsWith("$") && !it.at.offset;
 // 「要處理的事」列出多少天內的期限
 const TODO_DAYS = 30;
 const whenCls = (l, soon = 3) => l < 0 ? "left-late" : l <= soon ? "left-soon" : "left-ok";
@@ -435,7 +437,7 @@ function tabOverview(c, x, body) {
   </div>`;
   // 要處理的事：1 個月內與逾期的期限、請款；已過但還沒填實際日期的里程碑
   const todo = list.filter(d => !d.done && (d.due <= t + TODO_DAYS || d.flag === "survey") && (d.kind !== "pay" || d.due >= t - 60)).map(d => ({ d, due: d.due }));
-  for (const m of ms) if (!act[m.id] && m.date <= t && m.id !== ms[0].id && m.flag !== "survey") todo.push({ m, due: m.date });
+  for (const m of ms) if (!act[m.id] && m.date <= t && m.id !== ms[0].id && !isFixedDateMs(m) && m.flag !== "survey") todo.push({ m, due: m.date });
   todo.sort((a, b) => a.due - b.due);
   h += `<h2 class="sect">要處理的事</h2>`;
   if (!todo.length) h += `<p class="empty">1 個月內沒有要處理的事。</p>`;
@@ -502,7 +504,7 @@ function tabProgress(c, x, body) {
       rows.push({ phase: it.phase, done: !!d.done, html: row({ key: it.id, name: esc(it.name) + whoTag, basis: it.basis, due: fmt(d.due), est: d.done ? "" : (it.end !== d.due ? fmt(it.end) : ""), state: stateOf(c, d, t), val: d.done, cls: d.done ? "doneRow" : d.due < t ? "late" : "" }) });
     } else {
       const cur = at(it), plan = at(b), a = act[it.id];
-      const fixedDate = it.kind === "milestone" && it.at && typeof it.at.ref === "string" && it.at.ref.startsWith("$") && !it.at.offset; // 簽約日、決標日本身
+      const fixedDate = isFixedDateMs(it); // 簽約日、決標日等使用者填的日期本身
       const nm = (it.kind === "milestone" ? `<b>${esc(it.name)}</b>` : esc(it.name)) + whoTag;
       if (fixedDate) { rows.push({ phase: it.phase, done: true, html: `<tr class="doneRow"><td data-l="項目" title="${esc(it.basis || "")}">${nm}</td><td data-l="日期" class="num nowrap">${fmt(cur)}</td><td data-l="目前預估"></td><td data-l="狀態"><span class="left-done">已發生</span></td><td data-l="實際日期" class="small muted">在「設定與契約」修改</td></tr>` }); continue; }
       rows.push({ phase: it.phase, done: !!a, other, html: row({ key: it.id, name: nm, basis: it.basis, dueLabel: "原訂", due: fmt(plan), est: a || cur === plan ? "" : fmt(cur), state: a ? `<span class="left-done">已發生</span> ${diffTxt(cur - plan)}` : (diffTxt(cur - plan) || '<span class="muted">—</span>'), val: a, cls: a ? "doneRow" : "" }) });
@@ -623,7 +625,7 @@ function tabPay(c, x, body) {
   p += `</tbody></table></div>`;
   if (!r.pays.length) p = `<p class="empty">這份契約沒有寫分幾期付款、每期多少，所以沒有排請款。確認付款方式後，請 Claude 補進設定檔再「取代原案」匯入。</p>`;
   body.innerHTML = `<div class="metrics">
-      <div class="metric"><div class="ml">服務費合計</div><div class="mv num">${money(fe.total)} 元</div><div class="msub">規劃設計 ${money(fe.design)}・監造 ${money(fe.supervise)}</div></div>
+      <div class="metric"><div class="ml">服務費合計</div><div class="mv num">${money(fe.total)} 元</div><div class="msub">${fe.undivided ? "契約未分階段價金" : `規劃設計 ${money(fe.design)}・監造 ${money(fe.supervise)}`}</div></div>
       <div class="metric"><div class="ml">已請款</div><div class="mv num">${money(got)} 元</div><div class="msub">${fe.total ? Math.round(got / fe.total * 100) : 0}%</div></div>
       <div class="metric"><div class="ml">未請款</div><div class="mv num">${money((fe.total || 0) - got)} 元</div><div class="msub">金額在「設定與契約」修改</div></div>
     </div>` + p;
@@ -648,7 +650,7 @@ function renderFees(c) {
   const field = (k, label, v, def, show) => show ? `<div class="param"><label for="f-${k}"><span>${label}（元）</span></label>
     <input id="f-${k}" type="number" min="0" step="1" inputmode="numeric" value="${v ?? ""}" placeholder="${def ?? ""}">
     <div class="hint">${def != null ? `依契約試算 ${money(def)}` : "請填金額"}${v !== def && def != null && v != null ? "・已修改" : ""}</div></div>` : "";
-  box.innerHTML = field("feeDesign", "規劃設計費", f.design, f.defDesign, true) + field("feeSupervise", "監造費", f.supervise, f.defSupervise, f.sShare > 0) +
+  box.innerHTML = field("feeDesign", f.undivided ? "服務費（契約未分階段）" : "規劃設計費", f.design, f.defDesign, true) + field("feeSupervise", "監造費", f.supervise, f.defSupervise, f.sShare > 0) +
     `<div class="param"><label><span>服務費合計（元）</span></label><div class="num" id="feeTotal" style="font-size:16px;padding:6px 0">${money(f.total)}</div><div class="hint">請款金額、違約金依此計算</div></div>`;
   box.querySelectorAll("input").forEach(i => i.addEventListener("input", ev => {
     const cur = byId(S.caseId); cur.values = cur.values || {};

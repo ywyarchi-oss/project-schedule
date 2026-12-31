@@ -55,14 +55,14 @@ const amt = payAmounts(c), st = stageAmounts(c);
 L.push("## 請款", "| 期別 | 條件 | 比例 | 金額（元） | 預估請款 | 預估入帳 |", "|---|---|---|---|---|---|");
 r.pays.forEach((p, i) => L.push(`| ${p.name} | ${p.cond} | ${p.pct}% | ${money(amt[i])} | ${fmt(p.date)}${p.monthly ? " 起每月" : ""} | ${p.monthly ? "—" : fmt(p.receiveDate)} |`));
 if (!(c.contract?.fee > 0)) L.push("", "服務費（contract.fee）未填，金額無法計算（使用者可在系統案件頁填規劃設計費、監造費）。");
-else { const f = fees(c); L.push("", `規劃設計費 ${money(f.design)}、監造費 ${money(f.supervise)}（依階段比率試算，使用者可在系統修改）`); }
+else { const f = fees(c); L.push("", f.undivided ? `服務費 ${money(f.total)}（契約未分階段價金）` : `規劃設計費 ${money(f.design)}、監造費 ${money(f.supervise)}（依階段比率試算，使用者可在系統修改）`); }
 L.push("");
 
 L.push("## 違約金");
 const od = overdueRule(c);
 if (od) {
   L.push(od.byStage ? `- 逾期：每日 ${Object.entries(od.perStage).map(([k, v]) => `${STAGE[k] || k}逾期 ${money(v)}`).join("、")} 元（依逾期部分的階段價金）` : `- 逾期：每日 ${money(od.perDay)} 元`);
-  if (st) L.push(`- 階段價金：${Object.entries(st).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、")} 元`);
+  if (st && Object.keys(st).length) L.push(`- 階段價金：${Object.entries(st).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、")} 元`);
   if (od.capTotal != null) L.push(`- 逾期違約金上限：全案合計 ${money(od.capTotal)} 元`);
   if (Object.keys(od.caps).length) L.push(`- 逾期違約金上限：${Object.entries(od.caps).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、")} 元`);
 }
