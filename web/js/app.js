@@ -1,6 +1,6 @@
 // 工程時程管理系統：畫面
 import { fmt, isoOf, dayOf } from "./calendar.js";
-import { toRows, requiredDates, MissingDate, paramsWithStd } from "./engine.js";
+import { toRows, requiredDates, MissingDate, paramsWithStd, fallbackDates } from "./engine.js";
 import { validateCase } from "./validate.js";
 import { fees, payAmounts, overdueRule, stageAmounts, money } from "./money.js";
 import { calendarFor, computeCase, deadlines, upcoming, nextDeadline, penaltyFor, noticeDue, todayDay, submitAlerts, noticeTypesOf } from "./reminders.js";
@@ -286,9 +286,9 @@ function preview(setup) {
   ${setup.pending?.length ? `<h2 style="margin-top:14px">契約空白、需向甲方確認</h2><ul>${setup.pending.map(p => `<li>${esc(p.clause ? p.clause + "：" : "")}${esc(p.text)}</li>`).join("")}</ul>` : ""}
   </section>
   <section class="card"><h2>3. 填日期並建立</h2>
-    <p class="small muted">日期請照實際狀況填，系統不會自動帶入。標 * 的是契約期限的起算日，一定要填。</p>
+    <p class="small muted">日期請照實際狀況填，系統不會自動帶入。標 * 的是契約期限的起算日，一定要填。${dates.some(p => p.fallback) ? `標「可不填」的還不知道可以先空著：${dates.filter(p => p.fallback).map(p => `${esc(p.label)}${p.fallbackText ? "，" + esc(p.fallbackText) : ""}`).join("；")}。` : ""}</p>
     <div class="row2">
-    ${dates.map(p => `<label>${esc(p.label)}${need.includes(p.k) ? ' <b class="left-late">*</b>' : ""} <input type="date" class="nDate" data-k="${esc(p.k)}" value="${esc(dup?.values?.[p.k] || "")}"></label>`).join("")}
+    ${dates.map(p => `<label${p.fallback ? ` title="${esc(p.fallbackText || "可不填，先用估計日期")}"` : ""}>${esc(p.label)}${need.includes(p.k) ? ' <b class="left-late">*</b>' : p.fallback ? ' <span class="small muted">（可不填）</span>' : ""} <input type="date" class="nDate" data-k="${esc(p.k)}" value="${esc(dup?.values?.[p.k] || "")}"></label>`).join("")}
     <label>負責同仁 <select id="nOwner"><option value="">（未指定）</option>${S.team.map(t => `<option ${dup?.owner === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></label>
     ${dup ? `<label><input type="checkbox" id="nReplace" checked> 取代原案</label>` : ""}
     <button class="primary" id="create">建立案件</button></div>
@@ -467,6 +467,7 @@ function tabOverview(c, x, body) {
     const cap = od.capTotal != null ? `全案合計 ${money(od.capTotal)}` : Object.entries(od.caps).map(([k, v]) => `${STAGE[k] || k} ${money(v)}`).join("、");
     notes.push(`逾期違約金每日 ${per} 元${cap ? `；上限 ${cap} 元` : ""}。`);
   }
+  for (const f of fallbackDates(c.setup, c.values)) notes.unshift(`<b class="left-soon">「${esc(f.label)}」還沒填</b>，${esc(f.hint || "暫以估計日期計算")}；知道後到 <a href="#/case/${c.id}/settings">設定與契約</a> 填入。`);
   if (c.setup.pending?.length) notes.push(`契約有 ${c.setup.pending.length} 項空白待確認，見 <a href="#/case/${c.id}/settings">設定與契約</a>。`);
   if (notes.length) h += `<ul class="notes">${notes.map(n => `<li>${n}</li>`).join("")}</ul>`;
   body.innerHTML = h;

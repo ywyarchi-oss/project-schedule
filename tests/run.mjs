@@ -5,7 +5,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { Calendar, dayOf, isoOf } from "../web/js/calendar.js";
-import { compute, requiredDates, paramsWithStd } from "../web/js/engine.js";
+import { compute, requiredDates, paramsWithStd, fallbackDates } from "../web/js/engine.js";
 import { validateCase } from "../web/js/validate.js";
 import { toTrash, restore, daysLeft, expired, isTrashed } from "../web/js/trash.js";
 import { fees, payAmounts, overdueRule, overdueAmount, stageAmounts } from "../web/js/money.js";
@@ -382,6 +382,26 @@ section("契約未分階段價金");
   eq(payAmounts(c)[0], 148025, "一次付款 100%＝148,025");
   c.penalties.daily = { type: "dailyRate", rate: 0.1, base: "total", basis: "x" }; c.penalties.caps = { overdue: { pctOfTotal: 10 } };
   eq(overdueRule(c).perDay, 148, "每日 148 元"); eq(overdueRule(c).capTotal, 14803, "上限 10%＝14,803");
+}
+
+section("選填日期（fallback）");
+{
+  const c = structuredClone(CASE);
+  c.params.push({ k: "notice", label: "甲方通知指定日", type: "date", default: null, tag: "契約", fallback: { ref: "$sign" }, fallbackText: "未填時暫以簽約日" },
+    { k: "due", label: "交付期限", type: "date", default: null, tag: "契約", fallback: { ref: "$notice", offset: ["$est", -1] } },
+    { k: "est", label: "估計天數", default: 100, min: 1, tag: "假設" });
+  c.items.push({ id: "fx", phase: "測試", name: "設計", kind: "task", start: { ref: "$notice" }, end: { ref: "$due" }, basis: "x" });
+  ok(validateCase(c, CAL).errors.length === 0, "fallback 通過檢查");
+  const need = requiredDates(c);
+  ok(!need.includes("notice") && !need.includes("due") && need.includes("sign"), "有 fallback 的日期不必填，但它依賴的簽約日仍必填");
+  const cal = new Calendar(CAL);
+  const v = { sign: "2026-06-01", award: "2026-05-20" };
+  let r = compute(c, v, cal); let f = r.items.find(i => i.id === "fx");
+  eq(isoOf(f.start), "2026-06-01", "通知日未填→用簽約日"); eq(isoOf(f.end), "2026-09-08", "交付期限未填→通知日起 100 天");
+  eq(fallbackDates(c, v).map(x => x.k).join(), "notice,due", "列出用估計的日期");
+  r = compute(c, { ...v, notice: "2026-06-15", due: "2026-11-05" }, cal); f = r.items.find(i => i.id === "fx");
+  eq(isoOf(f.start) + " " + isoOf(f.end), "2026-06-15 2026-11-05", "填了就用填的日期");
+  eq(fallbackDates(c, { ...v, notice: "2026-06-15", due: "2026-11-05" }).length, 0, "都填了就沒有估計");
 }
 
 console.log(`\n結果：${pass} 項通過，${fail} 項失敗`);

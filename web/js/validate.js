@@ -30,7 +30,11 @@ export function validateCase(c, calData) {
     if (!p.k) { E("參數缺少 k"); continue; }
     if (params.has(p.k)) E(`參數 ${p.k} 重複`);
     params.set(p.k, p);
-    if (p.type === "date") { if (p.default != null) E(`日期參數 ${p.k} 不可有預設值（日期一律由使用者填，避免誤用其他日期）`); }
+    if (p.type === "date") {
+      if (p.default != null) E(`日期參數 ${p.k} 不可有預設值（日期一律由使用者填，避免誤用其他日期）`);
+      if (p.fallback && !(p.fallback.ref || p.fallback.max || p.fallback.min)) E(`日期參數 ${p.k}：fallback 要寫成點（例 { "ref": "$sign" }）`);
+      if (p.fallback?.ref === "$" + p.k) E(`日期參數 ${p.k}：fallback 不可參照自己`);
+    }
     else if (p.type !== "bool" && typeof p.default !== "number") E(`參數 ${p.k} 的預設值應為數字`);
     if (p.tag && !TAGS.includes(p.tag)) W(`參數 ${p.k} 的 tag「${p.tag}」不是 契約／假設／待確認`);
   }

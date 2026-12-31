@@ -51,9 +51,17 @@ export function paramsWithStd(tpl) {
 /** 設定檔裡被規則用到的日期參數（例如 sign、award），匯入時必填 */
 export function requiredDates(tpl) {
   const used = new Set();
-  const dates = new Set((tpl.params || []).filter(p => p.type === "date").map(p => p.k));
-  JSON.stringify([tpl.items, tpl.pays], (k, v) => { if (k === "ref" && typeof v === "string" && v.startsWith("$") && dates.has(v.slice(1))) used.add(v.slice(1)); return v; });
-  return [...used];
+  const ps = (tpl.params || []).filter(p => p.type === "date");
+  const dates = new Set(ps.map(p => p.k));
+  const optional = new Set(ps.filter(p => p.fallback).map(p => p.k)); // 有 fallback 的日期可不填
+  JSON.stringify([tpl.items, tpl.pays, ps.map(p => p.fallback)], (k, v) => { if (k === "ref" && typeof v === "string" && v.startsWith("$") && dates.has(v.slice(1))) used.add(v.slice(1)); return v; });
+  return [...used].filter(k => !optional.has(k));
+}
+
+/** 沒填、改用 fallback 估計的日期參數：[{ k, label, hint }] */
+export function fallbackDates(tpl, values = {}) {
+  const P = normalizeParams(tpl.params || [], values);
+  return (tpl.params || []).filter(p => p.type === "date" && p.fallback && !P[p.k]).map(p => ({ k: p.k, label: p.label, hint: p.fallbackText || "" }));
 }
 
 export class MissingDate extends Error {
@@ -99,8 +107,9 @@ export function compute(tpl, values, cal, actual = {}) {
     let base;
     if (s.ref.startsWith("$")) {
       const k = s.ref.slice(1);
-      if (!P[k]) throw new MissingDate(pdef[k] || { k });
-      base = dayOf(P[k]);
+      if (!P[k] && pdef[k]?.fallback) base = point(pdef[k].fallback); // 選填日期沒填：用估計
+      else if (!P[k]) throw new MissingDate(pdef[k] || { k });
+      else base = dayOf(P[k]);
     }
     else {
       const r = get(s.ref);
